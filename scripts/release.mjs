@@ -62,6 +62,14 @@ function compare(packed, { version, pkg, tailscale, refuse }) {
     if (sha(join(packed, file)) !== sha(join(pkg, file))) refuse(`${file} is not the one in ${pkg}`);
 }
 
+export function tarballName(output) {
+  const entries = Array.isArray(output) ? output : Object.values(output ?? {});
+  const [entry, ...rest] = entries;
+  if (rest.length || entry?.name !== NAME || typeof entry.filename !== 'string')
+    throw new Error(`npm pack --json did not describe one tarball of ${NAME}`);
+  return entry.filename;
+}
+
 let version;
 let tarball;
 
@@ -81,7 +89,7 @@ export function prepare(_, { logger }) {
   run(join(root, 'build.sh'), [], { cwd: root, stdio: ['ignore', 'inherit', 'inherit'] });
   for (const file of ['README.md', 'LICENSE']) copyFileSync(join(root, file), join(pkg, file));
   const out = mkdtempSync(join(tmpdir(), 'wasm-tailscale-pack-'));
-  const [{ filename }] = JSON.parse(run('npm', ['pack', '--json', '--pack-destination', out], { cwd: pkg }));
+  const filename = tarballName(JSON.parse(run('npm', ['pack', '--json', '--pack-destination', out], { cwd: pkg })));
   tarball = join(out, filename);
   check({ tgz: tarball, version });
   logger.log(`${tarball} holds this build, sha256 ${sha(tarball)}`);
