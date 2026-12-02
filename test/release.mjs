@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { check, NAME, nextVersion } from '../scripts/release.mjs';
+import { check, NAME, nextVersion, tarballName } from '../scripts/release.mjs';
 
 const answers = new Map();
 const server = createServer((req, res) => {
@@ -45,11 +45,16 @@ const pack = (name, { version = '1.104.1-13', info = {}, extra } = {}) => {
     [['main.wasm', 'dist/main.wasm'], ['wasm_exec.js', 'dist/wasm_exec.js'], ['THIRD-PARTY-NOTICES.md', 'THIRD-PARTY-NOTICES.md']].map(([k, f]) => [k, sha(join(pkg, f))]),
   );
   write('dist/build-info.json', `${JSON.stringify({ version, tailscale, files, ...info }, null, 2)}\n`);
-  const [{ filename }] = JSON.parse(execFileSync('npm', ['pack', '--json', '--pack-destination', work], { cwd: pkg, encoding: 'utf8' }));
+  const filename = tarballName(JSON.parse(execFileSync('npm', ['pack', '--json', '--pack-destination', work], { cwd: pkg, encoding: 'utf8' })));
   return { pkg, tgz: join(work, filename) };
 };
 
 try {
+  const entry = { name: NAME, filename: 'ai-ecoverse-wasm-tailscale-1.104.1-13.tgz' };
+  assert.equal(tarballName([entry]), entry.filename, 'npm 11 answers with an array');
+  assert.equal(tarballName({ [NAME]: entry }), entry.filename, 'npm 12 answers with an object keyed by name');
+  for (const output of [[], {}, null, [entry, entry], { [NAME]: entry, other: entry }, [{ ...entry, name: 'other' }], { [NAME]: { name: NAME } }])
+    assert.throws(() => tarballName(output), /did not describe one tarball/, JSON.stringify(output));
   const good = pack('good');
   check({ ...good, version: '1.104.1-13', tailscale });
   assert.throws(() => check({ ...good, version: '1.104.1-14', tailscale }), /version 1\.104\.1-13, not 1\.104\.1-14/);
