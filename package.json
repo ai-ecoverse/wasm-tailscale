@@ -23,7 +23,7 @@
     "trust:dry": "npx fledgling sync --dry-run -y --skip-publish"
   },
   "devDependencies": {
-    "@ai-ecoverse/slicc-shared-web": "3.8.1",
+    "@ai-ecoverse/slicc-shared-web": "3.9.1",
     "semantic-release": "26.0.1"
   }
 }
