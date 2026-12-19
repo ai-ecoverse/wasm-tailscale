@@ -36,9 +36,11 @@ const tailscale = { tag: 'v1.104.1', commit: 'c0ffee' };
 const pack = (name, { version = '1.104.1-13', info = {}, extra } = {}) => {
   const pkg = join(work, name);
   mkdirSync(join(pkg, 'dist'), { recursive: true });
+  mkdirSync(join(pkg, 'bin'));
+  const cliFiles = ['bin/wasm-tailscale.mjs', 'bin/node.mjs', 'bin/transport.mjs'];
   const write = (file, body) => writeFileSync(join(pkg, file), body);
-  write('package.json', `${JSON.stringify({ name: NAME, version, files: ['README.md', 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'index.d.ts', 'dist'] }, null, 2)}\n`);
-  for (const file of ['README.md', 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'index.d.ts', 'dist/wasm_exec.js']) write(file, `${file}\n`);
+  write('package.json', `${JSON.stringify({ name: NAME, version, files: ['README.md', 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'index.d.ts', 'dist', 'bin'] }, null, 2)}\n`);
+  for (const file of ['README.md', 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'index.d.ts', 'dist/wasm_exec.js', ...cliFiles]) write(file, `${file}\n`);
   write('dist/main.wasm', Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]));
   extra?.(pkg);
   const files = Object.fromEntries(
@@ -61,6 +63,11 @@ try {
   assert.throws(() => check({ ...good, version: '1.104.1-13', tailscale: { ...tailscale, commit: 'beef' } }), /built from/);
   writeFileSync(join(good.pkg, 'dist/main.wasm'), 'another build');
   assert.throws(() => check({ ...good, version: '1.104.1-13', tailscale }), /dist\/main\.wasm is not the one this build wrote/);
+  const cli = pack('cli');
+  writeFileSync(join(cli.pkg, 'bin/transport.mjs'), 'changed');
+  assert.throws(() => check({ ...cli, version: '1.104.1-13', tailscale }), /bin\/transport\.mjs is not the one/);
+  const missing = pack('missing', { extra: (pkg) => rmSync(join(pkg, 'bin/node.mjs')) });
+  assert.throws(() => check({ ...missing, version: '1.104.1-13', tailscale }), /no bin\/node\.mjs/);
   const forged = pack('forged', { info: { files: { 'main.wasm': '0'.repeat(64) } } });
   assert.throws(() => check({ ...forged, version: '1.104.1-13', tailscale }), /build-info\.json says 0{64}/);
   const stale = pack('stale', { info: { version: '1.104.1-12' } });

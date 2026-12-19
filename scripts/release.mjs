@@ -22,6 +22,8 @@ export async function nextVersion({ registry = 'https://registry.npmjs.org/', ta
   return `${base}-${Math.max(0, ...builds) + 1}`;
 }
 
+const cliFiles = ['bin/wasm-tailscale.mjs', 'bin/node.mjs', 'bin/transport.mjs'];
+
 export function check({ tgz, version, pkg = join(root, 'package'), tailscale = upstream() }) {
   const refuse = (why) => {
     throw new Error(`refusing ${tgz}: ${why}`);
@@ -33,7 +35,7 @@ export function check({ tgz, version, pkg = join(root, 'package'), tailscale = u
   const outside = entries.filter((path) => !path.startsWith('package/') || path.split('/').includes('..'));
   if (outside.length) refuse(`entries outside package/:\n${outside.join('\n')}`);
   const files = ['package.json', 'README.md', 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'index.d.ts', 'dist/build-info.json'];
-  for (const file of [...files, 'dist/main.wasm', 'dist/wasm_exec.js'])
+  for (const file of [...files, ...cliFiles, 'dist/main.wasm', 'dist/wasm_exec.js'])
     if (!entries.includes(`package/${file}`)) refuse(`no ${file}`);
   const out = mkdtempSync(join(tmpdir(), 'wasm-tailscale-check-'));
   try {
@@ -58,7 +60,7 @@ function compare(packed, { version, pkg, tailscale, refuse }) {
     if (hash !== info.files[name]) refuse(`${path} is ${hash}, build-info.json says ${info.files[name]}`);
     if (hash !== sha(join(pkg, path))) refuse(`${path} is not the one this build wrote to ${pkg}`);
   }
-  for (const file of ['package.json', 'README.md', 'LICENSE', 'index.d.ts', 'dist/build-info.json'])
+  for (const file of ['package.json', 'README.md', 'LICENSE', 'index.d.ts', 'dist/build-info.json', ...cliFiles])
     if (sha(join(packed, file)) !== sha(join(pkg, file))) refuse(`${file} is not the one in ${pkg}`);
 }
 

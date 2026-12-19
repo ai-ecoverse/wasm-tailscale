@@ -21,3 +21,4 @@ SUMS
   export HEADSCALE TAILSCALED TAILSCALE
 fi
 node "$here/test/local-tailnet.mjs"
+node "$here/test/cli.mjs"

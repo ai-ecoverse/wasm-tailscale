@@ -3,6 +3,7 @@
   "version": "0.0.0-dev",
   "description": "Tailscale's tsconnect client (Go, js/wasm) with the APIs SLICC needs to use a tailnet as a network transport: streaming fetch, raw dial, WebSockets, exit nodes, status; shields up",
   "license": "BSD-3-Clause",
+  "bin": { "wasm-tailscale": "bin/wasm-tailscale.mjs" },
   "exports": {
     "./main.wasm": "./dist/main.wasm",
     "./wasm_exec.js": "./dist/wasm_exec.js",
@@ -17,6 +18,6 @@
   },
   "homepage": "https://github.com/ai-ecoverse/wasm-tailscale",
   "keywords": ["wasm", "tailscale", "tsconnect", "slicc", "wireguard"],
-  "files": ["README.md", "LICENSE", "THIRD-PARTY-NOTICES.md", "index.d.ts", "dist"],
+  "files": ["README.md", "LICENSE", "THIRD-PARTY-NOTICES.md", "index.d.ts", "dist", "bin"],
   "publishConfig": { "access": "public", "provenance": true }
 }

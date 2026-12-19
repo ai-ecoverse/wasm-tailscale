@@ -4,6 +4,40 @@
 
 This repo holds no Tailscale source. It pins a Tailscale tag in [`upstream.json`](upstream.json) and keeps SLICC's changes as a readable patch series in [`patches/`](patches/). [`build.sh`](build.sh) clones the tag, checks the commit, applies the patches and builds `package/dist/`.
 
+## Sign in from a terminal
+
+The `wasm-tailscale` CLI runs on Node.js 24+ on macOS and Linux. It uses the same WASM module as the browser client. The module imports Go's `gojs` functions from `wasm_exec.js` and uses JavaScript fetch and WebSocket APIs, so a standalone WASI runtime can't load it.
+
+From a checkout, run `./build.sh` once if `package/dist/` is missing. A packed copy of `package/` already contains the build. Only Node.js is needed on the device running the CLI.
+
+```sh
+node package/bin/wasm-tailscale.mjs login --hostname my-laptop
+node package/bin/wasm-tailscale.mjs status
+node package/bin/wasm-tailscale.mjs nc my-server 8080
+node package/bin/wasm-tailscale.mjs logout
+```
+
+With the npm package installed, use `wasm-tailscale` in place of `node package/bin/wasm-tailscale.mjs`.
+
+- Open the link printed by `login` in a browser to approve the device. For unattended enrollment, use `login --auth-key-stdin < keyfile`. Use a non-ephemeral key for a persistent device. For Headscale, supply `--control-url https://headscale.example.com` at login.
+- Each command joins the tailnet for its own lifetime. Only traffic sent through the CLI uses the tailnet. It creates no system routes, DNS settings, background service or network extension. The WASM node keeps shields up.
+- `status` prints JSON with the current addresses and peers. `nc HOST PORT` connects stdin and stdout to a TCP port, including as an SSH `ProxyCommand`.
+- **Keep the state directory private.** It contains the device's keys in an unencrypted SQLite database. The default is `~/.local/state/wasm-tailscale` (directory mode 0700, database mode 0600). Use one command at a time per identity. To use a different control server or identity, put `--state-dir DIR` before the command on every invocation. Use `logout` to sign out.
+
+### Use Rex without installing the Tailscale app
+
+On the **Mac hosting Rex**, check `rex server status`. If Tailscale is off, run `rex server tailscale on --hostname studio-rex` and open the sign-in link shown by `rex server status`. `rex server tailscale login` requests a new link. Once connected, `rex server tailscale pair` shows the address and a QR code. For a server you start yourself, pass `--tailscale` at startup to keep it enabled across restarts. [Rex's built-in Tailscale support](https://www.superlogical.com/rex/docs/linux/remote-access) handles inbound connections and checks the caller's identity. Keep its default owner-only access. The tailnet needs MagicDNS and HTTPS certificates.
+
+On the **connecting device**, sign in as the same owner. Use the short name, full DNS name or HTTPS pairing address. Without additional arguments, the Rex command runs `whoami`.
+
+```sh
+wasm-tailscale login
+wasm-tailscale rex studio-rex whoami --json
+wasm-tailscale rex studio-rex ls
+```
+
+This runs the Rex CLI on the connecting device. It looks for `rex` on PATH, then checks the macOS app bundle. Set `REX_BIN` to choose another executable. The client talks to a temporary Unix socket in a private directory. The CLI carries those bytes over the tailnet to the peer's port 443 and verifies the TLS certificate against its full DNS name. It never forwards the hosting Mac's local Rex socket.
+
 ## What the patches add
 
 On top of upstream tsconnect's `run`, `login`, `logout`, `ssh` and `fetch(url)`:
@@ -54,6 +88,8 @@ Versions are `<tailscale version>-<n>`, for example `1.104.1-1`; `n` counts rele
 npm test            # builds, then runs every test below but logout-check
 node test/release.mjs # the next build number and the release's tarball check
 node test/smoke.mjs # reaches Tailscale's control plane, checks shields up and the API
+HEADSCALE=… node test/cli.mjs # approve a CLI login locally, rejoin from another process and log out
+node test/rex.mjs # local TLS and private socket test, requires openssl
 node test/empty-control-url.mjs # an empty controlURL settles on the default
 node test/throwing-callbacks.mjs # throwing callbacks are survived and reported
 node test/storage-failure.mjs newipn # broken storage: newIPN returns an Error
