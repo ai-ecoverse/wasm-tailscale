@@ -308,7 +308,7 @@ function wsServe(socket, req, path) {
 // this machine: "peer" serves a web page and a half-close echo on its
 // loopback, "exit" offers itself as an exit node. Needs no account, no
 // sign-in and no key from anyone. "peer" also serves a WebSocket echo.
-export async function startTailnet() {
+export async function startTailnet({ controlOnly = false } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'slicc-tailnet-'));
   const [hsPort, proxyPort, stunPort, metricsPort, grpcPort, webPort, echoPort, wsPort, tlsPort, sinkPort] = await Promise.all(
     Array.from({ length: 10 }, freePort)
@@ -393,6 +393,18 @@ unix_socket_permission: "0770"
     .split('\n')
     .at(-1);
   servers.push(await corsProxy(hsPort, proxyPort));
+  const tailnet = {
+    controlURL: `http://127.0.0.1:${proxyPort}`,
+    key,
+    approve: (id) => hs('auth', 'register', '--auth-id', id, '--user', 'slicc'),
+    async close() {
+      for (const server of servers) server.close();
+      for (const child of children.reverse()) child.kill();
+      await wait(300);
+      await rm(dir, { recursive: true, force: true });
+    },
+  };
+  if (controlOnly) return tailnet;
   servers.push(await webServer(webPort, `hello from the local tailnet ${Date.now()}`));
   servers.push(await halfCloseServer(echoPort));
   const stats = { ws: { connections: 0, slowClosed: 0 }, sink: { connections: 0 }, tls: { alerts: [], sni: [], secure: 0, requests: 0 } };
@@ -450,16 +462,9 @@ unix_socket_permission: "0770"
   await hs('nodes', 'approve-routes', '--identifier', exitId, '--routes', '0.0.0.0/0,::/0');
 
   return {
-    controlURL: `http://127.0.0.1:${proxyPort}`,
-    key,
+    ...tailnet,
     peer: { ...peer, web: `http://${peer.ip}:${webPort}/`, echo: `${peer.ip}:${echoPort}`, wsPort, tlsPort, sinkPort },
     stats,
     exit,
-    async close() {
-      for (const server of servers) server.close();
-      for (const child of children.reverse()) child.kill();
-      await wait(300);
-      await rm(dir, { recursive: true, force: true });
-    },
   };
 }
