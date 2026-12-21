@@ -8,7 +8,9 @@ This repo holds no Tailscale source. It pins a Tailscale tag in [`upstream.json`
 
 The `wasm-tailscale` CLI runs on Node.js 24+ on macOS and Linux. It uses the same WASM module as the browser client. The module imports Go's `gojs` functions from `wasm_exec.js` and uses JavaScript fetch and WebSocket APIs, so a standalone WASI runtime can't load it.
 
-From a checkout, run `./build.sh` once if `package/dist/` is missing. A packed copy of `package/` already contains the build. Only Node.js is needed on the device running the CLI.
+From a checkout, run `./build.sh` once if `package/dist/` is missing. A packed copy of `package/` already contains the build.
+
+On macOS you can also run the packed CLI with Bun alone (tested with Bun 1.4.3 on Apple Silicon). Replace `node` with `bun` in the commands below. For example, run `bun package/bin/wasm-tailscale.mjs login`. The installed `wasm-tailscale` executable uses Node.js by default.
 
 ```sh
 node package/bin/wasm-tailscale.mjs login --hostname my-laptop

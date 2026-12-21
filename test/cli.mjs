@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { once } from 'node:events';
 import { chmod, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { BunWebSocket } from '../package/bin/node.mjs';
 import { startTailnet, tailnetAvailable } from './tailnet.mjs';
 
 if (!process.env.HEADSCALE) {
@@ -19,6 +21,20 @@ const execute = promisify(execFile);
 const run = (...args) => execute(process.execPath, [cli, '--state-dir', state, ...args], { timeout: 30000 });
 const tailnet = await startTailnet({ controlOnly: !tailnetAvailable });
 try {
+  if (process.versions.bun) {
+    // /health rejects upgrades. Only an explicit cancellation during the
+    // handshake should suppress the error that would deadlock Go on logout.
+    for (const cancel of [true, false]) {
+      const ws = new BunWebSocket(tailnet.controlURL.replace(/^http/, 'ws') + '/health');
+      let failed = false;
+      ws.addEventListener('error', () => { failed = true; });
+      const closed = once(ws, 'close', { signal: AbortSignal.timeout(5000) });
+      if (cancel) ws.close();
+      await closed;
+      assert.equal(failed, !cancel);
+    }
+  }
+
   await assert.rejects(run('login', '--control-url', 'http://example.org'), /HTTPS control URL/);
   await assert.rejects(run('nc', 'peer', '65536'), /TCP port/);
   await assert.rejects(run('status'), /Sign in with wasm-tailscale login first/);

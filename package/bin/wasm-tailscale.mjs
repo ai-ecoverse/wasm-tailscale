@@ -16,7 +16,8 @@ const help = `Usage: wasm-tailscale [--state-dir DIR] COMMAND
                                 Run a loopback proxy and/or inbound TCP forwards
   rex HOST [ARGS...]            Run rex against the peer's HTTPS service
 
-Requires Node.js 24+ on macOS or Linux. Login prints a browser sign-in link.
+Use Node.js 24+ on macOS or Linux, or Bun (tested on macOS with 1.4.3).
+Login prints a browser sign-in link.
 Each command starts its own userspace node. Run one command at a time per
 state directory (default ~/.local/state/wasm-tailscale).`;
 

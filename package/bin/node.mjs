@@ -61,7 +61,28 @@ export function openProfile(dir, { hostname, controlURL, login }) {
   };
 }
 
+// Bun reports an error before close when logout cancels a pending DERP
+// handshake. coder/websocket's Go error callback tries to close again and
+// blocks the JS thread waiting for that same close event. Keep the close
+// event and forward errors from all connections we didn't cancel.
+export class BunWebSocket extends WebSocket {
+  #canceled = false;
+
+  constructor(...args) {
+    super(...args);
+    this.addEventListener('error', (event) => {
+      if (this.#canceled) event.stopImmediatePropagation();
+    });
+  }
+
+  close(...args) {
+    if (this.readyState === WebSocket.CONNECTING) this.#canceled = true;
+    super.close(...args);
+  }
+}
+
 async function loadWasm(controlURL, service) {
+  if (process.versions.bun) globalThis.WebSocket = BunWebSocket;
   await import('../dist/wasm_exec.js');
   // wasm_exec normally sends Go logs (including sign-in URLs) to stdout.
   // Keep stdout byte-clean for nc and show the URL only on explicit login.
