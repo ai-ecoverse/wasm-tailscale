@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { parseServe, serve } from './serve.mjs';
 import { connect, openProfile } from './node.mjs';
 
 const help = `Usage: wasm-tailscale [--state-dir DIR] COMMAND
@@ -11,6 +12,8 @@ const help = `Usage: wasm-tailscale [--state-dir DIR] COMMAND
   status                        Show this node and its peers as JSON
   logout                        Sign this node out
   nc HOST PORT                  Connect stdin and stdout to a tailnet TCP port
+  serve [--socks5 PORT] [--forward TAILNET_PORT:LOCAL_PORT]...
+                                Run a loopback proxy and/or inbound TCP forwards
   rex HOST [ARGS...]            Run rex against the peer's HTTPS service
 
 Requires Node.js 24+ on macOS or Linux. Login prints a browser sign-in link.
@@ -35,6 +38,7 @@ async function main() {
   const [host, port] = args;
   const options = { login: command === 'login' };
   let authKey;
+  let service;
   if (command === 'login') {
     const { values } = parseArgs({
       args,
@@ -58,6 +62,8 @@ async function main() {
       authKey = readFileSync(0, 'utf8').trim();
       if (!authKey) throw new Error('Expected an auth key on stdin');
     }
+  } else if (command === 'serve') {
+    service = parseServe(args);
   } else if (command === 'nc') {
     if (!host || args.length !== 2 || !/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535)
       throw new Error('Expected nc HOST PORT with a TCP port from 1 to 65535');
@@ -67,6 +73,10 @@ async function main() {
     throw new Error(help);
   }
   const profile = openProfile(dir, options);
+  if (service) {
+    await serve(profile, service);
+    return 0;
+  }
   profile.authKey = authKey;
   const { ipn, status } = await connect(profile, command);
   if (command === 'login') {

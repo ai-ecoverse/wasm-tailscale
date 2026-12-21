@@ -22,3 +22,4 @@ SUMS
 fi
 node "$here/test/local-tailnet.mjs"
 node "$here/test/cli.mjs"
+node "$here/test/serve.mjs"

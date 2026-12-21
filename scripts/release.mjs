@@ -22,7 +22,7 @@ export async function nextVersion({ registry = 'https://registry.npmjs.org/', ta
   return `${base}-${Math.max(0, ...builds) + 1}`;
 }
 
-const cliFiles = ['bin/wasm-tailscale.mjs', 'bin/node.mjs', 'bin/transport.mjs'];
+const cliFiles = ['bin/wasm-tailscale.mjs', 'bin/node.mjs', 'bin/transport.mjs', 'bin/serve.mjs'];
 
 export function check({ tgz, version, pkg = join(root, 'package'), tailscale = upstream() }) {
   const refuse = (why) => {

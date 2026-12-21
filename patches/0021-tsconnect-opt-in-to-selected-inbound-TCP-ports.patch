@@ -1,0 +1,303 @@
+From 6a21226ea474850b22a3b5c6f33dea7405d5509b Mon Sep 17 00:00:00 2001
+From: Codex <noreply@openai.com>
+Date: Mon, 21 Dec 2026 11:47:33 +0100
+Subject: [PATCH] tsconnect: opt in to selected inbound TCP ports in the Node
+ CLI
+
+Signed-off-by: Lars Trieloff <lars@trieloff.net>
+---
+ cmd/tsconnect/wasm/forward_js.go | 76 +++++++++++++++++++++++++++
+ cmd/tsconnect/wasm/slicc_js.go   | 88 +++++++++++++++++---------------
+ cmd/tsconnect/wasm/wasm_js.go    | 11 +++-
+ 3 files changed, 133 insertions(+), 42 deletions(-)
+ create mode 100644 cmd/tsconnect/wasm/forward_js.go
+
+diff --git a/cmd/tsconnect/wasm/forward_js.go b/cmd/tsconnect/wasm/forward_js.go
+new file mode 100644
+index 0000000..21df89d
+--- /dev/null
++++ b/cmd/tsconnect/wasm/forward_js.go
+@@ -0,0 +1,76 @@
++// Copyright (c) Tailscale Inc & contributors
++// SPDX-License-Identifier: BSD-3-Clause
++
++package main
++
++import (
++	"errors"
++	"net"
++	"net/netip"
++	"os"
++	"strconv"
++	"strings"
++	"syscall/js"
++
++	"tailscale.com/ipn"
++	"tailscale.com/ipn/ipnlocal"
++	"tailscale.com/types/nettype"
++	"tailscale.com/types/views"
++	"tailscale.com/wgengine/netstack"
++)
++
++// Only the CLI supplies the port list via Go.env, before instantiation.
++// Neither saved prefs nor a newIPN config alone may lower shields.
++func forwardPorts(config js.Value) (map[uint16]bool, js.Value, error) {
++	raw := os.Getenv("TS_WASM_FORWARD_TCP")
++	if raw == "" {
++		return nil, js.Undefined(), nil
++	}
++	accept := config.Get("onTCP")
++	if accept.Type() != js.TypeFunction {
++		return nil, js.Undefined(), errors.New("missing TCP handler")
++	}
++	ports := map[uint16]bool{}
++	for _, part := range strings.Split(raw, ",") {
++		n, err := strconv.ParseUint(part, 10, 16)
++		if err != nil || n == 0 || ports[uint16(n)] {
++			return nil, js.Undefined(), errors.New("invalid or duplicate TCP port")
++		}
++		ports[uint16(n)] = true
++	}
++	return ports, accept, nil
++}
++
++func installForwarders(ns *netstack.Impl, lb *ipnlocal.LocalBackend, ports map[uint16]bool, accept js.Value) {
++	// Netstack applies the tailnet packet filter before these hooks. Always
++	// intercept unmatched flows to prevent its default localhost forwarding.
++	ns.GetUDPHandlerForFlow = func(src, dst netip.AddrPort) (func(nettype.ConnPacketConn), bool) {
++		return nil, true
++	}
++	ns.GetTCPHandlerForFlow = func(src, dst netip.AddrPort) (func(net.Conn), bool) {
++		if !ports[dst.Port()] || lb.State() != ipn.Running {
++			return nil, true
++		}
++		nm := lb.NetMapNoPeers()
++		if nm == nil || !views.SliceContains(nm.GetAddresses(), netip.PrefixFrom(dst.Addr(), dst.Addr().BitLen())) {
++			return nil, true
++		}
++		return func(c net.Conn) {
++			s := &jsStream{conn: c, keepWriteOpen: true}
++			var deliver js.Func
++			deliver = js.FuncOf(func(js.Value, []js.Value) any {
++				defer deliver.Release()
++				defer func() {
++					if recover() != nil {
++						s.close()
++						s.release()
++					}
++				}()
++				// The handshake may still be in progress, so use the flow addresses.
++				accept.Invoke(int(dst.Port()), s.connection(dst.String(), src.String()))
++				return nil
++			})
++			js.Global().Call("setTimeout", deliver, 0)
++		}, true
++	}
++}
+diff --git a/cmd/tsconnect/wasm/slicc_js.go b/cmd/tsconnect/wasm/slicc_js.go
+index bc24cce..61702b5 100644
+--- a/cmd/tsconnect/wasm/slicc_js.go
++++ b/cmd/tsconnect/wasm/slicc_js.go
+@@ -18,6 +18,7 @@
+ 	"net"
+ 	"net/http"
+ 	"net/netip"
++	"os"
+ 	"strconv"
+ 	"strings"
+ 	"sync"
+@@ -175,15 +176,17 @@ func promise(f func() (any, error)) js.Value {
+ 		}()
+ 		return nil
+ 	})
++	defer handler.Release() // The Promise constructor invokes its executor synchronously.
+ 	return js.Global().Get("Promise").New(handler)
+ }
+ 
+ type jsStream struct {
+-	mu     sync.Mutex
+-	cancel context.CancelFunc
+-	body   io.ReadCloser
+-	conn   net.Conn
+-	funcs  []js.Func
++	keepWriteOpen bool
++	mu            sync.Mutex
++	cancel        context.CancelFunc
++	body          io.ReadCloser
++	conn          net.Conn
++	funcs         []js.Func
+ }
+ 
+ func (s *jsStream) fn(f func(args []js.Value) any) js.Func {
+@@ -214,7 +217,9 @@ func (s *jsStream) read(r io.Reader) js.Value {
+ 				return bytesToJS(buf[:n]), nil
+ 			}
+ 			if err == io.EOF {
+-				s.close()
++				if !s.keepWriteOpen {
++					s.close()
++				}
+ 				return js.Null(), nil
+ 			}
+ 			if err != nil {
+@@ -328,37 +333,42 @@ func (i *jsIPN) dial(network, addr string) js.Value {
+ 		if err != nil {
+ 			return nil, err
+ 		}
+-		s := &jsStream{conn: conn}
+-		return map[string]any{
+-			"localAddr":  conn.LocalAddr().String(),
+-			"remoteAddr": conn.RemoteAddr().String(),
+-			"read": s.fn(func([]js.Value) any {
+-				return s.read(conn)
+-			}),
+-			"write": s.fn(func(args []js.Value) any {
+-				b := bytesFromJS(args[0])
+-				return promise(func() (any, error) {
+-					n, err := conn.Write(b)
+-					return n, err
+-				})
+-			}),
+-			"closeWrite": s.fn(func([]js.Value) any {
+-				if cw, ok := conn.(interface{ CloseWrite() error }); ok {
+-					if err := cw.CloseWrite(); err != nil {
+-						log.Printf("closeWrite: %v", err)
+-					}
+-				}
+-				return nil
+-			}),
+-			"close": s.fn(func([]js.Value) any {
+-				s.close()
+-				s.release()
+-				return nil
+-			}),
+-		}, nil
++		s := &jsStream{conn: conn, keepWriteOpen: network == "tcp" && os.Getenv("TS_WASM_SOCKS5") == "1"}
++		return s.connection(conn.LocalAddr().String(), conn.RemoteAddr().String()), nil
+ 	})
+ }
+ 
++func (s *jsStream) connection(local, remote string) map[string]any {
++	conn := s.conn
++	return map[string]any{
++		"localAddr":  local,
++		"remoteAddr": remote,
++		"read": s.fn(func([]js.Value) any {
++			return s.read(conn)
++		}),
++		"write": s.fn(func(args []js.Value) any {
++			b := bytesFromJS(args[0])
++			return promise(func() (any, error) {
++				n, err := conn.Write(b)
++				return n, err
++			})
++		}),
++		"closeWrite": s.fn(func([]js.Value) any {
++			if cw, ok := conn.(interface{ CloseWrite() error }); ok {
++				if err := cw.CloseWrite(); err != nil {
++					log.Printf("closeWrite: %v", err)
++				}
++			}
++			return nil
++		}),
++		"close": s.fn(func([]js.Value) any {
++			s.close()
++			s.release()
++			return nil
++		}),
++	}
++}
++
+ // exitPrefs turns an exit-node expression into masked prefs: "" clears the
+ // exit node, "auto:any" (or any auto: expression) picks one automatically,
+ // an IP selects that node, and anything else is matched against peer names
+@@ -480,9 +490,7 @@ func (i *jsIPN) status() string {
+ // newIPN (pasted by the user), then logs in with it. The key is only held in
+ // memory, as an option of this one Start.
+ //
+-// It is refused before run, whose Start applies the prefs (shields up), and
+-// it sets ShieldsUp again before logging in, so the node never comes up with
+-// shields down, whatever a reused stateStorage holds.
++// Apply this instance's policy before login even with reused stateStorage.
+ func (i *jsIPN) loginWithKey(authKey string) {
+ 	if !i.started.Load() {
+ 		log.Printf("login: refused before run")
+@@ -507,11 +515,11 @@ func (i *jsIPN) loginWithKey(authKey string) {
+ }
+ 
+ // prefsDrifted reports whether prefs lost what SLICC requires of the node:
+-// shields up, the configured control server, the hostname and accepted
++// the configured shields policy, control server, the hostname and accepted
+ // routes. A profile change (logout, a reused stateStorage) starts from
+ // ipn.NewPrefs, which has none of them.
+ func (i *jsIPN) prefsDrifted(p ipn.PrefsView) bool {
+-	return !p.ShieldsUp() || p.ControlURL() != i.controlURL || p.Hostname() != i.hostname || !p.RouteAll()
++	return p.ShieldsUp() != i.shieldsUp || p.ControlURL() != i.controlURL || p.Hostname() != i.hostname || !p.RouteAll()
+ }
+ 
+ // enforcePrefs puts SLICC's required prefs back; it is called before every
+@@ -519,7 +527,7 @@ func (i *jsIPN) prefsDrifted(p ipn.PrefsView) bool {
+ func (i *jsIPN) enforcePrefs(why string) bool {
+ 	mp := &ipn.MaskedPrefs{
+ 		Prefs: ipn.Prefs{
+-			ShieldsUp:  true,
++			ShieldsUp:  i.shieldsUp,
+ 			ControlURL: i.controlURL,
+ 			Hostname:   i.hostname,
+ 			RouteAll:   true,
+diff --git a/cmd/tsconnect/wasm/wasm_js.go b/cmd/tsconnect/wasm/wasm_js.go
+index c1a95c9..006c882 100644
+--- a/cmd/tsconnect/wasm/wasm_js.go
++++ b/cmd/tsconnect/wasm/wasm_js.go
+@@ -64,6 +64,10 @@ func main() {
+ 
+ func newIPN(jsConfig js.Value) any {
+ 	netns.SetEnabled(false)
++	ports, accept, err := forwardPorts(jsConfig)
++	if err != nil {
++		return newIPNError("TCP forwarding", err)
++	}
+ 
+ 	var store ipn.StateStore
+ 	if jsStateStorage := jsConfig.Get("stateStorage"); !jsStateStorage.IsUndefined() {
+@@ -178,12 +182,14 @@ func newIPN(jsConfig js.Value) any {
+ 	if err != nil {
+ 		return newIPNError("ipnlocal.NewLocalBackend", err)
+ 	}
++	installForwarders(ns, lb, ports, accept)
+ 	if err := ns.Start(lb); err != nil {
+ 		return newIPNError("netstack.Start", err)
+ 	}
+ 	srv.SetLocalBackend(lb)
+ 
+ 	jsIPN := &jsIPN{
++		shieldsUp:  len(ports) == 0,
+ 		dialer:     dialer,
+ 		srv:        srv,
+ 		lb:         lb,
+@@ -279,6 +285,7 @@ func newIPN(jsConfig js.Value) any {
+ }
+ 
+ type jsIPN struct {
++	shieldsUp  bool
+ 	dialer     *tsdial.Dialer
+ 	srv        *ipnserver.Server
+ 	lb         *ipnlocal.LocalBackend
+@@ -290,7 +297,7 @@ type jsIPN struct {
+ 	clientsMu sync.Mutex
+ 	clients   map[[2]bool]*http.Client
+ 
+-	// started is set by run, whose Start applies SLICC's prefs (shields up);
++	// started is set by run, whose Start applies the configured prefs;
+ 	// login before run is refused so no Start runs on stored prefs. ready is
+ 	// closed once run's Start has returned; logins wait for it.
+ 	started atomic.Bool
+@@ -407,7 +414,7 @@ func (i *jsIPN) run(jsCallbacks js.Value) {
+ 		prefs := &ipn.Prefs{
+ 			ControlURL:  i.controlURL,
+ 			RouteAll:    true,
+-			ShieldsUp:   true,
++			ShieldsUp:   i.shieldsUp,
+ 			WantRunning: true,
+ 			Hostname:    i.hostname,
+ 		}

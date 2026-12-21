@@ -13,9 +13,9 @@ const address = (host, port) => isIPv6(host) ? `[${host}]:${port}` : `${host}:${
 
 // Let Node drive one read and one write at a time, including when TLS wraps
 // the stream. EOF on stdin must still allow a reply from the peer.
-function stream(conn) {
+export function stream(conn, allowHalfOpen = false) {
   return new Duplex({
-    allowHalfOpen: false,
+    allowHalfOpen,
     read() {
       conn.read().then((chunk) => this.push(chunk), (err) => this.destroy(err));
     },

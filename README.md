@@ -20,9 +20,22 @@ node package/bin/wasm-tailscale.mjs logout
 With the npm package installed, use `wasm-tailscale` in place of `node package/bin/wasm-tailscale.mjs`.
 
 - Open the link printed by `login` in a browser to approve the device. For unattended enrollment, use `login --auth-key-stdin < keyfile`. Use a non-ephemeral key for a persistent device. For Headscale, supply `--control-url https://headscale.example.com` at login.
-- Each command joins the tailnet for its own lifetime. Only traffic sent through the CLI uses the tailnet. It creates no system routes, DNS settings, background service or network extension. The WASM node keeps shields up.
+- Each command joins the tailnet for its own lifetime. Only traffic sent through the CLI uses the tailnet. It creates no system routes, DNS settings, background service or network extension. The WASM node keeps shields up unless you explicitly request an inbound forward.
 - `status` prints JSON with the current addresses and peers. `nc HOST PORT` connects stdin and stdout to a TCP port, including as an SSH `ProxyCommand`.
 - **Keep the state directory private.** It contains the device's keys in an unencrypted SQLite database. The default is `~/.local/state/wasm-tailscale` (directory mode 0700, database mode 0600). Use one command at a time per identity. To use a different control server or identity, put `--state-dir DIR` before the command on every invocation. Use `logout` to sign out.
+
+### Run a SOCKS5 proxy or forward TCP ports
+
+After `login`, run `serve` in a terminal and leave it running. Use either option on its own or combine them to share one node. Ctrl+C stops the listeners and connections. Your login remains saved. The command holds the profile lock while it runs.
+
+```sh
+wasm-tailscale serve --socks5 1080 --forward 8080:3000 --forward 8443:4443
+```
+
+- **Outbound SOCKS5** listens on `127.0.0.1:1080`. In another terminal, try `curl --proxy socks5h://127.0.0.1:1080 http://my-server:8080/`. The `h` sends the hostname through the proxy so MagicDNS works. The proxy supports TCP CONNECT with hostnames, IPv4 and IPv6. It has no authentication and any local process can use it. It does not support UDP ASSOCIATE or BIND.
+- **Inbound forwarding** maps each `TAILNET_PORT:LOCAL_PORT` to a service on `127.0.0.1` on this device. For example, a peer can call `http://my-laptop:8080/` to reach local port 3000. The relay copies raw TCP bytes without adding TLS or application authentication. The local service sees a loopback connection. Only forward services you intend to share with **all peers permitted by your tailnet policy**. Do not forward the SOCKS5 proxy or services that trust every local caller.
+
+A SOCKS-only process keeps shields up. For inbound forwarding, the CLI supplies the allowed ports to the Go runtime at startup and lowers shields for that invocation. Tailscale filters incoming traffic first. The WASM netstack accepts only the listed TCP ports on this node's addresses and rejects other forwarded flows. Mappings are never saved. The next invocation without `--forward` starts with shields up.
 
 ### Use Rex without installing the Tailscale app
 
@@ -61,9 +74,9 @@ On top of upstream tsconnect's `run`, `login`, `logout`, `ssh` and `fetch(url)`:
     - later, Tailscale handles it like any failed state write: the change isn't saved, and the node keeps running.
 - **`login(authKey)`:** logs in with an auth key that arrives after start, for example one pasted by the user. The key is only an option of that one start; it's never stored. Both `login()` and `login(authKey)` are refused before `run()`, and wait for `run()`'s start to finish. Logins and `logout()` run one at a time, so a burst of them (as when a page logs in on every `NeedsLogin` while the user pastes a key) can't meet the backend between two control clients.
 - **Configuration:** `newIPN` takes `exitNode`, `ephemeral` (default `true`, as upstream) and `logUpload` (default `false`, so nothing goes to `log.tailscale.com`). An empty `controlURL` means Tailscale's default control server.
-- **Shields up, kept up:** tailnet peers can't open connections to the node. `run()`'s start sets shields up, the configured control server, the hostname and accepted routes. The same prefs are applied again before every login (with or without a key), after `logout()` (which replaces the profile with Tailscale's defaults: shields down, the default control server), and whenever a prefs change drops any of them. Logins wait until `run()`'s start has returned.
+- **Shields up by default.** The browser client and CLI without `--forward` refuse inbound connections. `run()` applies the shields setting for this invocation, the configured control server, the hostname and accepted routes. The same prefs are applied again before every login (with or without a key), after `logout()` (which replaces the profile with Tailscale's defaults: shields down, the default control server), and whenever a prefs change drops any of them. Logins wait until `run()`'s start has returned.
 - **Subnet routes are accepted** (`RouteAll` is true, unlike upstream's tsconnect). Routes that other nodes advertise are used, and traffic to them goes to the advertising peer, not to the exit node.
-- **Build features:** the build keeps `useexitnode`, `peerapiclient` (DNS through the exit node) and `useroutes`. Everything that serves peers (peerapi server, serve, ssh server, taildrop, drive) stays compiled out, as in upstream's wasm build.
+- **Build features:** the build keeps `useexitnode`, `peerapiclient` (DNS through the exit node) and `useroutes`. The peerapi server, Tailscale Serve, SSH server, Taildrop and Drive stay compiled out. The CLI uses the netstack TCP hook for explicit forwards.
 
 ## The package
 
@@ -90,6 +103,7 @@ node test/release.mjs # the next build number and the release's tarball check
 node test/smoke.mjs # reaches Tailscale's control plane, checks shields up and the API
 HEADSCALE=… node test/cli.mjs # approve a CLI login locally, rejoin from another process and log out
 node test/rex.mjs # local TLS and private socket test, requires openssl
+HEADSCALE=… node test/serve.mjs # two WASM nodes, curl through SOCKS5, TCP forwarding and shields
 node test/empty-control-url.mjs # an empty controlURL settles on the default
 node test/throwing-callbacks.mjs # throwing callbacks are survived and reported
 node test/storage-failure.mjs newipn # broken storage: newIPN returns an Error

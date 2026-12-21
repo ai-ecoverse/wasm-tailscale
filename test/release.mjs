@@ -37,7 +37,7 @@ const pack = (name, { version = '1.104.1-13', info = {}, extra } = {}) => {
   const pkg = join(work, name);
   mkdirSync(join(pkg, 'dist'), { recursive: true });
   mkdirSync(join(pkg, 'bin'));
-  const cliFiles = ['bin/wasm-tailscale.mjs', 'bin/node.mjs', 'bin/transport.mjs'];
+  const cliFiles = ['bin/wasm-tailscale.mjs', 'bin/node.mjs', 'bin/transport.mjs', 'bin/serve.mjs'];
   const write = (file, body) => writeFileSync(join(pkg, file), body);
   write('package.json', `${JSON.stringify({ name: NAME, version, files: ['README.md', 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'index.d.ts', 'dist', 'bin'] }, null, 2)}\n`);
   for (const file of ['README.md', 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'index.d.ts', 'dist/wasm_exec.js', ...cliFiles]) write(file, `${file}\n`);

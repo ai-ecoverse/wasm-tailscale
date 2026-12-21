@@ -61,12 +61,14 @@ export function openProfile(dir, { hostname, controlURL, login }) {
   };
 }
 
-async function loadWasm(controlURL) {
+async function loadWasm(controlURL, service) {
   await import('../dist/wasm_exec.js');
   // wasm_exec normally sends Go logs (including sign-in URLs) to stdout.
   // Keep stdout byte-clean for nc and show the URL only on explicit login.
   globalThis.fs.writeSync = (_, data) => data.length;
   const go = new globalThis.Go();
+  if (service?.socks5) go.env.TS_WASM_SOCKS5 = '1';
+  if (service?.forwards.size) go.env.TS_WASM_FORWARD_TCP = [...service.forwards.keys()].join(',');
   if (controlURL.startsWith('http://127.0.0.1:')) go.env.TS_DEBUG_USE_DERP_HTTP = '1';
   const wasm = readFileSync(new URL('../dist/main.wasm', import.meta.url));
   const { instance } = await WebAssembly.instantiate(wasm, go.importObject);
@@ -82,11 +84,13 @@ async function loadWasm(controlURL) {
   if (typeof globalThis.newIPN !== 'function') throw new Error('Tailscale WASM did not start');
 }
 
-export async function connect(profile, command) {
-  await loadWasm(profile.controlURL);
-  const ipn = globalThis.newIPN(profile);
+export async function connect(profile, command, service) {
+  await loadWasm(profile.controlURL, service);
+  const ipn = globalThis.newIPN({ ...profile, onTCP: service?.onTCP });
   if (ipn instanceof Error) throw ipn;
   const { promise, resolve, reject } = Promise.withResolvers();
+  let running = false;
+  const fail = (error) => running && service ? service.fail(error) : reject(error);
   let loggingIn = false;
   let loggingOut = false;
   const timeout = setTimeout(
@@ -97,7 +101,7 @@ export async function connect(profile, command) {
     notifyState(state) {
       if (state === 'NeedsLogin') {
         if (command === 'logout') return resolve();
-        if (command !== 'login') return reject(new Error('Sign in with wasm-tailscale login first'));
+        if (command !== 'login') return fail(new Error('Sign in with wasm-tailscale login first'));
         if (!loggingIn) {
           loggingIn = true;
           ipn.login();
@@ -109,6 +113,7 @@ export async function connect(profile, command) {
           if (!loggingOut) ipn.logout();
           loggingOut = true;
         } else {
+          running = true;
           resolve();
         }
       }
@@ -120,7 +125,7 @@ export async function connect(profile, command) {
     },
     notifyNetMap() {},
     notifyPanicRecover(error) {
-      reject(new Error(error));
+      fail(new Error(error));
     },
   });
   await promise.finally(() => clearTimeout(timeout));
