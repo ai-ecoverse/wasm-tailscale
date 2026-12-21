@@ -1,7 +1,6 @@
 import { once } from 'node:events';
 import { connect as localConnect, createServer, SocketAddress } from 'node:net';
 import { parseArgs } from 'node:util';
-import { connect } from './node.mjs';
 import { stream } from './transport.mjs';
 
 const loopback = '127.0.0.1';
@@ -13,9 +12,14 @@ function port(value) {
 }
 
 export function parseServe(args) {
-  const { values } = parseArgs({
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
     args,
     options: {
+      bg: { type: 'boolean' },
+      tcp: { type: 'string' },
+      https: { type: 'string' },
+      'exit-node': { type: 'string' },
       socks5: { type: 'string', multiple: true },
       forward: { type: 'string', multiple: true },
     },
@@ -23,22 +27,38 @@ export function parseServe(args) {
   if (values.socks5?.length > 1) throw new Error('Specify --socks5 only once');
   const socks5 = values.socks5 && port(values.socks5[0]);
   const forwards = new Map();
-  for (const spec of values.forward ?? []) {
+  const specs = values.forward ?? [];
+  if (values.tcp !== undefined || values.https !== undefined || positionals.length) {
+    if (values.tcp !== undefined && values.https !== undefined)
+      throw new Error('Choose --tcp or --https');
+    if (positionals.length !== 1) throw new Error('Provide exactly one loopback target');
+    const target = positionals[0];
+    const pattern = values.tcp !== undefined
+      ? /^(?:tcp:\/\/(?:127\.0\.0\.1|localhost):)?(\d+)$/
+      : /^(?:http:\/\/(?:127\.0\.0\.1|localhost):)?(\d+)\/?$/;
+    const match = pattern.exec(target);
+    if (!match) throw new Error('Expected a local port or loopback URL');
+    if (values.tcp === undefined) values.https ??= '443';
+    specs.push(`${values.tcp ?? values.https}:${match[1]}`);
+  }
+  for (const spec of specs) {
     if (!/^\d+:\d+$/.test(spec)) throw new Error('Expected --forward TAILNET_PORT:LOCAL_PORT');
     const [remote, local] = spec.split(':').map(port);
     if (forwards.has(remote)) throw new Error(`Duplicate tailnet port ${remote}`);
     if (local === socks5) throw new Error('Cannot forward to the SOCKS5 listener');
     forwards.set(remote, local);
   }
-  if (!socks5 && !forwards.size) throw new Error('Specify --socks5 PORT or --forward TAILNET_PORT:LOCAL_PORT');
-  return { socks5, forwards };
+  if (!socks5 && !forwards.size) throw new Error('Specify --socks5, --forward, --tcp or an HTTPS target');
+  return { socks5, forwards, https: values.https && port(values.https), bg: values.bg, exitNode: values['exit-node'] };
 }
 
 // Both ends allow half-close. A FIN in one direction must leave the reply
 // path open. Stream piping bounds buffering in each direction.
-function relay(local, conn, pending) {
+export function relay(local, conn, pending) {
   const peer = stream(conn, true);
   local.on('error', () => peer.destroy());
+  // A normal local close may still have queued writes on the WASM side.
+  local.on('close', () => { if (!local.readableEnded) peer.destroy(); });
   peer.on('error', () => local.destroy());
   if (pending?.length) peer.write(pending);
   local.pipe(peer).pipe(local);
@@ -128,37 +148,78 @@ async function socks(socket, ipn) {
   }
 }
 
-export async function serve(profile, { socks5, forwards }) {
-  const stopped = Promise.withResolvers();
-  let ready = false;
-  const onTCP = (port, conn) => {
-    const target = forwards.get(port);
-    if (!ready || !target) return conn.close();
-    relay(localConnect({ host: loopback, port: target, allowHalfOpen: true }), conn);
-  };
-  const { ipn, status } = await connect(profile, 'serve', { socks5, forwards, onTCP, fail: stopped.reject });
-  if (status.shieldsUp !== (forwards.size === 0)) throw new Error('Unexpected Tailscale shields setting. Rebuild the WASM module.');
-  let server;
-  try {
-    if (socks5) {
-      server = createServer({ allowHalfOpen: true }, (socket) => {
-        socket.on('error', () => socket.destroy());
-        socks(socket, ipn).catch(() => socket.destroy());
-      });
-      server.listen(socks5, loopback);
-      await once(server, 'listening');
-      server.on('error', stopped.reject);
-      console.log(`SOCKS5 listening on ${loopback}:${socks5}`);
-    }
-    for (const [port, local] of forwards)
-      console.log(`Forwarding tailnet TCP ${port} to ${loopback}:${local}`);
-    process.once('SIGINT', stopped.resolve);
-    process.once('SIGTERM', stopped.resolve);
-    ready = true;
-    console.log(`Serving as ${status.self.dnsName || status.self.name} (${status.self.addresses.join(', ')})`);
-    await stopped.promise;
-  } finally {
-    ready = false;
-    server?.close();
+// One group owns the listeners. A reset drops existing connections too,
+// including pending SOCKS handshakes and long-running HTTP requests.
+export function listeners(fail) {
+  let active;
+  let changing = false;
+  const sockets = new Set();
+  function track(socket) {
+    sockets.add(socket);
+    socket.once('close', () => sockets.delete(socket));
+    return socket;
   }
+
+  return {
+    fail,
+    onTCP(port, conn) {
+      const target = active?.forwards.get(port);
+      if (!target || changing) return conn.close();
+      relay(track(localConnect({ host: loopback, port: target, allowHalfOpen: true })), conn);
+    },
+    status() {
+      if (!active) return {};
+      const { socks5, forwards, https } = active;
+      return { socks5, forwards: Object.fromEntries(forwards), https };
+    },
+    async configure(ipn, options) {
+      if (changing) throw new Error('Listener configuration in progress');
+      if (active && options) throw new Error('Already serving. Run serve reset before changing listeners.');
+      changing = true;
+      let server;
+      try {
+        if (!options) {
+          active?.server?.close();
+          active = undefined;
+          for (const socket of sockets) socket.destroy();
+          await ipn.cli('ports', '{}');
+          return;
+        }
+        const { socks5, forwards, https, exitNode } = options;
+        if (socks5) {
+          server = createServer({ allowHalfOpen: true }, (socket) => {
+            if (server !== active?.server) return socket.destroy();
+            track(socket).on('error', () => socket.destroy());
+            socks(socket, ipn).catch(() => socket.destroy());
+          });
+          server.listen(socks5, loopback);
+          await once(server, 'listening');
+          server.on('error', fail);
+        }
+        if (exitNode !== undefined) await ipn.setExitNode(exitNode);
+        await ipn.cli('ports', JSON.stringify({ Ports: [...forwards.keys()], HTTPS: https }));
+        if (JSON.parse(ipn.status()).shieldsUp !== !forwards.size)
+          throw new Error('Unexpected Tailscale shields setting');
+        active = { ...options, server };
+      } catch (error) {
+        server?.close();
+        if (options) await ipn.cli('ports', '{}').catch(fail);
+        throw error;
+      } finally {
+        changing = false;
+      }
+    },
+  };
+}
+
+export function describe(status, { socks5, forwards = {}, https }) {
+  const name = (status.self.dnsName || status.self.name).replace(/\.$/, '');
+  const lines = [];
+  if (socks5) lines.push(`SOCKS5 listening on ${loopback}:${socks5}`);
+  for (const [port, local] of Object.entries(forwards)) {
+    const source = +port === https ? `https://${name}:${port}` : `tailnet TCP ${port}`;
+    lines.push(`Forwarding ${source} to ${loopback}:${local}`);
+  }
+  lines.push(`Serving as ${name} (${status.self.addresses.join(', ')})`);
+  return lines.join('\n');
 }

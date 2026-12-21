@@ -27,6 +27,7 @@ ipn = globalThis.newIPN({
   controlURL: CONTROL,
 });
 
+assert.equal(ipn.cli, undefined, 'browser nodes have no CLI control API');
 ipn.login('tskey-auth-not-a-real-key');
 ipn.login();
 await new Promise((resolve) => setTimeout(resolve, 2000));

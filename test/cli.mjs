@@ -71,6 +71,13 @@ try {
   await assert.rejects(run('login', '--control-url', 'https://other.invalid'), /separate --state-dir/);
 
   if (tailnet.peer) {
+    await run('up', '--exit-node=exit');
+    try {
+      assert.equal(JSON.parse((await run('status')).stdout).exitNode?.name, 'exit');
+      await run('set', '--exit-node=');
+    } finally {
+      await run('down');
+    }
     const [host, port] = tailnet.peer.echo.split(':');
     const echo = run('nc', host, port);
     echo.child.stdin.end('hello');

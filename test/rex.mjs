@@ -6,7 +6,7 @@ import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer, setDefaultCACertificates } from 'node:tls';
-import { rex } from '../package/bin/transport.mjs';
+import { rex, stream } from '../package/bin/transport.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'rex-test-'));
 let server;
@@ -62,13 +62,14 @@ socket.on('end', () => { process.exitCode = response === 'reply' ? 0 : 4; });
       };
     },
   };
+  const dial = async (addr) => stream(await ipn.dial('tcp', addr));
   const peer = { dnsName: 'studio.slicc.test.', addresses: ['100.64.0.1'] };
   const args = ['whoami', '--json'];
-  await assert.rejects(rex(ipn, [], 'studio', args), /No tailnet peer/);
-  assert.equal(await rex(ipn, [peer], 'https://studio.slicc.test', args), 0);
+  await assert.rejects(rex(dial, [], 'studio', args), /No tailnet peer/);
+  assert.equal(await rex(dial, [peer], 'https://studio.slicc.test', args), 0);
   assert.equal(requests, 1);
   peer.dnsName = 'wrong.slicc.test.';
-  assert.equal(await rex(ipn, [peer], 'wrong', args), 4);
+  assert.equal(await rex(dial, [peer], 'wrong', args), 4);
   assert.equal(requests, 1, 'no bytes sent with a mismatched TLS certificate');
   console.log('ok: Rex private socket, argument forwarding, TLS identity and exit code');
 } finally {

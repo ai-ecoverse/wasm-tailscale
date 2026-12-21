@@ -6,38 +6,55 @@ This repo holds no Tailscale source. It pins a Tailscale tag in [`upstream.json`
 
 ## Sign in from a terminal
 
-The `wasm-tailscale` CLI runs on Node.js 24+ on macOS and Linux. It uses the same WASM module as the browser client. The module imports Go's `gojs` functions from `wasm_exec.js` and uses JavaScript fetch and WebSocket APIs, so a standalone WASI runtime can't load it.
+Use Node.js 24+ on macOS or Linux, or Bun (tested with 1.4.3 on Apple Silicon). The packed CLI includes the WASM build. In a checkout, run `./build.sh` first. The module needs Go's `gojs` imports from `wasm_exec.js`, JavaScript fetch and WebSockets. A standalone WASI runtime cannot load it.
 
-From a checkout, run `./build.sh` once if `package/dist/` is missing. A packed copy of `package/` already contains the build.
-
-On macOS you can also run the packed CLI with Bun alone (tested with Bun 1.4.3 on Apple Silicon). Replace `node` with `bun` in the commands below. For example, run `bun package/bin/wasm-tailscale.mjs login`. The installed `wasm-tailscale` executable uses Node.js by default.
+With the npm package installed, run `wasm-tailscale` (which uses Node). From a checkout or extracted archive, use `node package/bin/wasm-tailscale.mjs` or `bun package/bin/wasm-tailscale.mjs` in its place.
 
 ```sh
-node package/bin/wasm-tailscale.mjs login --hostname my-laptop
-node package/bin/wasm-tailscale.mjs status
-node package/bin/wasm-tailscale.mjs nc my-server 8080
-node package/bin/wasm-tailscale.mjs logout
+wasm-tailscale up --hostname my-laptop
+wasm-tailscale ip -4
+wasm-tailscale serve --bg --socks5 1080 --forward 8080:3000
+wasm-tailscale status --json
+wasm-tailscale serve reset
+wasm-tailscale down
 ```
 
-With the npm package installed, use `wasm-tailscale` in place of `node package/bin/wasm-tailscale.mjs`.
+Open the link printed by `up` to approve the device. Only traffic sent through the CLI uses the tailnet. The CLI installs no native Tailscale client, system routes, DNS settings, network extension or startup service.
 
-- Open the link printed by `login` in a browser to approve the device. For unattended enrollment, use `login --auth-key-stdin < keyfile`. Use a non-ephemeral key for a persistent device. For Headscale, supply `--control-url https://headscale.example.com` at login.
-- Each command joins the tailnet for its own lifetime. Only traffic sent through the CLI uses the tailnet. It creates no system routes, DNS settings, background service or network extension. The WASM node keeps shields up unless you explicitly request an inbound forward.
-- `status` prints JSON with the current addresses and peers. `nc HOST PORT` connects stdin and stdout to a TCP port, including as an SSH `ProxyCommand`.
-- **Keep the state directory private.** It contains the device's keys in an unencrypted SQLite database. The default is `~/.local/state/wasm-tailscale` (directory mode 0700, database mode 0600). Use one command at a time per identity. To use a different control server or identity, put `--state-dir DIR` before the command on every invocation. Use `logout` to sign out.
+### Device and process lifetime
+
+- `login` signs in and exits. `up` signs in if needed and leaves a userspace node running in the background. Either accepts `--hostname NAME`, `--login-server URL` (alias `--control-url`, for example a Headscale HTTPS URL), and `--auth-key=file:PATH` or `--auth-key-stdin < keyfile`. Use a non-ephemeral key for a persistent device. Keep literal keys out of command arguments.
+- `up` and `serve` share the live node with other commands using a private Unix socket. You can run concurrent connections, Rex and diagnostics on one identity. Without a running node, client commands connect for their own lifetime. Use `down` before changing the login.
+- `down` stops the process, listeners and active connections but keeps the device identity. `logout` also signs out. Background mode lasts until stopped or the process exits, with no automatic restart at boot.
+- **Keep the state directory private.** It contains the device and certificate keys in an unencrypted SQLite database. The default is `~/.local/state/wasm-tailscale` (directory mode 0700, database and socket mode 0600). Processes running as your user can operate the node. Choose a short, separate `--state-dir DIR` before the command for each identity or control server.
+
+### Inspect the tailnet and connect
+
+| Command | Behavior |
+| --- | --- |
+| `status` / `status --json` | Compact WASM status (including `shieldsUp`) or the full upstream Tailscale status JSON |
+| `ip [-1\|-4\|-6] [HOST]` | Addresses for this device or a peer, optionally the first, IPv4 or IPv6 only |
+| `whoami [--json]` / `whois [--json] IP[:PORT]` | Device and user identity from the tailnet map |
+| `ping [--c COUNT] HOST` | One TSMP probe by default, up to 100 with `--c`. Peers can block TSMP. |
+| `version [--json]` | Package and Tailscale versions, or the full build manifest. Works offline. |
+| `nc HOST PORT` | Connect stdin and stdout to a tailnet TCP port |
+| `ssh [USER@]HOST [COMMAND...]` | Run system OpenSSH through `nc` as its ProxyCommand. OpenSSH's usual host key checks apply. The wrapper does not import host keys from Tailscale. |
+
+Use `up --exit-node HOST` or `serve --exit-node HOST --socks5 1080` to select an approved exit node for this WASM node's traffic. Use `set --exit-node HOST` to change it while running, or `set --exit-node=` to clear it. Selection is scoped to the running node. The host's system routing stays unchanged.
 
 ### Run a SOCKS5 proxy or forward TCP ports
-
-After `login`, run `serve` in a terminal and leave it running. Use either option on its own or combine them to share one node. Ctrl+C stops the listeners and connections. Your login remains saved. The command holds the profile lock while it runs.
 
 ```sh
 wasm-tailscale serve --socks5 1080 --forward 8080:3000 --forward 8443:4443
 ```
 
-- **Outbound SOCKS5** listens on `127.0.0.1:1080`. In another terminal, try `curl --proxy socks5h://127.0.0.1:1080 http://my-server:8080/`. The `h` sends the hostname through the proxy so MagicDNS works. The proxy supports TCP CONNECT with hostnames, IPv4 and IPv6. It has no authentication and any local process can use it. It does not support UDP ASSOCIATE or BIND.
-- **Inbound forwarding** maps each `TAILNET_PORT:LOCAL_PORT` to a service on `127.0.0.1` on this device. For example, a peer can call `http://my-laptop:8080/` to reach local port 3000. The relay copies raw TCP bytes without adding TLS or application authentication. The local service sees a loopback connection. Only forward services you intend to share with **all peers permitted by your tailnet policy**. Do not forward the SOCKS5 proxy or services that trust every local caller.
+Run either option on its own or combine them. Leave the command running or add `--bg`. Ctrl+C stops a foreground group and any node it started. If you already ran `up`, the shared node stays online. Use `serve status [--json]` to inspect the group and `serve reset` to remove it before configuring a new one. Listener settings are never saved.
 
-A SOCKS-only process keeps shields up. For inbound forwarding, the CLI supplies the allowed ports to the Go runtime at startup and lowers shields for that invocation. Tailscale filters incoming traffic first. The WASM netstack accepts only the listed TCP ports on this node's addresses and rejects other forwarded flows. Mappings are never saved. The next invocation without `--forward` starts with shields up.
+- **Outbound SOCKS5** listens on `127.0.0.1:1080`. Try `curl --proxy socks5h://127.0.0.1:1080 http://my-server:8080/`. The `h` sends the hostname through the proxy so MagicDNS works. It supports TCP CONNECT with hostnames, IPv4 and IPv6. Any local process can use it without authentication. UDP ASSOCIATE and BIND are unsupported.
+- **Inbound TCP** maps each `TAILNET_PORT:LOCAL_PORT` to `127.0.0.1` on this device. `serve --tcp=8080 tcp://localhost:3000` is equivalent to `serve --forward 8080:3000`. This passes raw TCP bytes without adding TLS or application authentication.
+- **HTTPS** uses `serve --https=443 http://localhost:3000` or `serve 3000`. The client needs MagicDNS and [HTTPS certificates enabled in Tailscale](https://tailscale.com/docs/how-to/set-up-https-certificates). This requests a public certificate for the device's full DNS name, which appears in public Certificate Transparency logs. The endpoint stays private to the tailnet. Tailscale's ACME client caches the certificate and checks renewal on TLS handshakes. The proxy checks SNI and Host, strips incoming `Tailscale-*` headers and proxies HTTP to the fixed loopback port. It provides no identity headers or application authentication. If certificate setup fails the listener stays closed.
+
+**All peers permitted by tailnet policy** can use a forwarded service. The local service sees a loopback connection. Do not forward the SOCKS5 listener or services that trust all local callers. The WASM node keeps shields up unless it has inbound mappings. With mappings, the netstack accepts only listed TCP ports on this node's addresses after packet filtering. Resetting the group restores shields.
 
 ### Use Rex without installing the Tailscale app
 
@@ -76,9 +93,9 @@ On top of upstream tsconnect's `run`, `login`, `logout`, `ssh` and `fetch(url)`:
     - later, Tailscale handles it like any failed state write: the change isn't saved, and the node keeps running.
 - **`login(authKey)`:** logs in with an auth key that arrives after start, for example one pasted by the user. The key is only an option of that one start; it's never stored. Both `login()` and `login(authKey)` are refused before `run()`, and wait for `run()`'s start to finish. Logins and `logout()` run one at a time, so a burst of them (as when a page logs in on every `NeedsLogin` while the user pastes a key) can't meet the backend between two control clients.
 - **Configuration:** `newIPN` takes `exitNode`, `ephemeral` (default `true`, as upstream) and `logUpload` (default `false`, so nothing goes to `log.tailscale.com`). An empty `controlURL` means Tailscale's default control server.
-- **Shields up by default.** The browser client and CLI without `--forward` refuse inbound connections. `run()` applies the shields setting for this invocation, the configured control server, the hostname and accepted routes. The same prefs are applied again before every login (with or without a key), after `logout()` (which replaces the profile with Tailscale's defaults: shields down, the default control server), and whenever a prefs change drops any of them. Logins wait until `run()`'s start has returned.
+- **Shields up by default.** The browser client and the CLI without inbound mappings refuse incoming connections. `run()` applies the shields setting for this invocation, the configured control server, the hostname and accepted routes. The same prefs are applied again before every login (with or without a key), after `logout()` (which replaces the profile with Tailscale's defaults: shields down, the default control server), and whenever a prefs change drops any of them. Logins wait until `run()`'s start has returned.
 - **Subnet routes are accepted** (`RouteAll` is true, unlike upstream's tsconnect). Routes that other nodes advertise are used, and traffic to them goes to the advertising peer, not to the exit node.
-- **Build features:** the build keeps `useexitnode`, `peerapiclient` (DNS through the exit node) and `useroutes`. The peerapi server, Tailscale Serve, SSH server, Taildrop and Drive stay compiled out. The CLI uses the netstack TCP hook for explicit forwards.
+- **Build features:** the build keeps `useexitnode`, `peerapiclient` (DNS through the exit node) and `useroutes`. The peerapi server, Tailscale Serve, SSH server, Taildrop and Drive stay compiled out. The CLI uses the netstack TCP hook for explicit forwards and the Tailscale ACME feature for HTTPS.
 
 ## The package
 
@@ -106,6 +123,8 @@ node test/smoke.mjs # reaches Tailscale's control plane, checks shields up and t
 HEADSCALE=… node test/cli.mjs # approve a CLI login locally, rejoin from another process and log out
 node test/rex.mjs # local TLS and private socket test, requires openssl
 HEADSCALE=… node test/serve.mjs # two WASM nodes, curl through SOCKS5, TCP forwarding and shields
+HEADSCALE=… node test/control.mjs # background node, live reconfiguration, TSMP, identity, nc and SSH
+(cd .build/tailscale && ./tool/go test ./cmd/tsconnect/wasm/httpsproxy) # HTTPS with a local test certificate
 node test/empty-control-url.mjs # an empty controlURL settles on the default
 node test/throwing-callbacks.mjs # throwing callbacks are survived and reported
 node test/storage-failure.mjs newipn # broken storage: newIPN returns an Error
@@ -116,7 +135,7 @@ scripts/local-tailnet.sh # a tailnet of its own: join, dial a peer, half-close, 
 node test/logout-check.mjs # interactive: join, logout, login again; prints sign-in links to /tmp/logout-check.out
 ```
 
-`scripts/local-tailnet.sh` downloads pinned, sha256-checked headscale 0.29.4 and Tailscale 1.104.1 (Linux x86_64) into a temporary directory, or uses `HEADSCALE`, `TAILSCALED` and `TAILSCALE` when all three are set, and runs `test/local-tailnet.mjs`.
+`scripts/local-tailnet.sh` downloads pinned, sha256-checked headscale 0.29.4 and Tailscale 1.104.1 (Linux x86_64) into a temporary directory, or uses `HEADSCALE`, `TAILSCALED` and `TAILSCALE` when all three are set, and runs the local tailnet, CLI, forwarding and control tests.
 
 The build uses Tailscale's pinned Go toolchain (`./tool/go`), `-trimpath`, `-buildvcs=false` and an empty build ID, so the same tag, patches and version give the same `main.wasm` on any machine. The version is baked in, so a build outside a release says `0.0.0-dev`.
 

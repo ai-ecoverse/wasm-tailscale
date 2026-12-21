@@ -1,0 +1,612 @@
+From e5d0c202a1785cb8cee7290bc49654a99d3fc227 Mon Sep 17 00:00:00 2001
+From: Codex <noreply@openai.com>
+Date: Mon, 21 Dec 2026 12:35:51 +0100
+Subject: [PATCH] tsconnect: add local CLI operations and HTTPS forwarding
+
+Signed-off-by: Lars Trieloff <lars@trieloff.net>
+---
+ cmd/tsconnect/wasm/cli_js.go                |  70 ++++++++++
+ cmd/tsconnect/wasm/forward_js.go            | 139 ++++++++++++++------
+ cmd/tsconnect/wasm/httpsproxy/https.go      |  90 +++++++++++++
+ cmd/tsconnect/wasm/httpsproxy/https_test.go |  70 ++++++++++
+ cmd/tsconnect/wasm/slicc_js.go              |   8 +-
+ cmd/tsconnect/wasm/wasm_js.go               |  31 ++---
+ cmd/tsconnect/wasmbuild/wasmbuild.go        |   3 +-
+ feature/acme/certstore.go                   |   3 +
+ ipn/ipnlocal/serve_disabled.go              |   2 +
+ 9 files changed, 357 insertions(+), 59 deletions(-)
+ create mode 100644 cmd/tsconnect/wasm/cli_js.go
+ create mode 100644 cmd/tsconnect/wasm/httpsproxy/https.go
+ create mode 100644 cmd/tsconnect/wasm/httpsproxy/https_test.go
+
+diff --git a/cmd/tsconnect/wasm/cli_js.go b/cmd/tsconnect/wasm/cli_js.go
+new file mode 100644
+index 0000000..e704b5b
+--- /dev/null
++++ b/cmd/tsconnect/wasm/cli_js.go
+@@ -0,0 +1,70 @@
++// Copyright (c) Tailscale Inc & contributors
++// SPDX-License-Identifier: BSD-3-Clause
++
++package main
++
++import (
++	"context"
++	"encoding/json"
++	"errors"
++	"net/netip"
++	"syscall/js"
++	"time"
++
++	_ "tailscale.com/feature/acme"
++	"tailscale.com/tailcfg"
++)
++
++// These are local operations. Only the CLI host opts in, before Go starts.
++func (i *jsIPN) cli(_ js.Value, args []js.Value) any {
++	op, arg := args[0].String(), args[1].String()
++	return promise(func() (any, error) {
++		var result any
++		switch op {
++		case "status":
++			result = i.lb.Status()
++		case "ports":
++			return nil, i.setPorts(arg)
++		case "ping":
++			ip, err := netip.ParseAddr(arg)
++			if err != nil {
++				return nil, err
++			}
++			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
++			defer cancel()
++			p, err := i.lb.Ping(ctx, ip, tailcfg.PingTSMP, 0)
++			if err != nil {
++				return nil, err
++			}
++			if p.Err != "" {
++				return nil, errors.New(p.Err)
++			}
++			result = p
++		case "whois":
++			addr, err := netip.ParseAddrPort(arg)
++			if err != nil {
++				ip, err := netip.ParseAddr(arg)
++				if err != nil {
++					return nil, err
++				}
++				addr = netip.AddrPortFrom(ip, 0)
++			}
++			node, user, ok := i.lb.WhoIs("", addr)
++			if !ok {
++				return nil, errors.New("no identity for " + arg)
++			}
++			result = map[string]any{
++				"Node": map[string]any{
++					"ID": node.ID(), "StableID": node.StableID(),
++					"Name": node.Name(), "User": node.User(),
++					"Addresses": node.Addresses().AsSlice(), "Tags": node.Tags().AsSlice(),
++				},
++				"UserProfile": user,
++			}
++		default:
++			return nil, errors.New("unknown CLI operation")
++		}
++		data, err := json.Marshal(result)
++		return string(data), err
++	})
++}
+diff --git a/cmd/tsconnect/wasm/forward_js.go b/cmd/tsconnect/wasm/forward_js.go
+index 21df89d..da3414a 100644
+--- a/cmd/tsconnect/wasm/forward_js.go
++++ b/cmd/tsconnect/wasm/forward_js.go
+@@ -4,73 +4,132 @@
+ package main
+ 
+ import (
++	"context"
++	"crypto/tls"
++	"encoding/json"
+ 	"errors"
+ 	"net"
+ 	"net/netip"
+-	"os"
+-	"strconv"
++	"slices"
+ 	"strings"
+ 	"syscall/js"
++	"time"
+ 
++	"tailscale.com/cmd/tsconnect/wasm/httpsproxy"
+ 	"tailscale.com/ipn"
+-	"tailscale.com/ipn/ipnlocal"
+ 	"tailscale.com/types/nettype"
+ 	"tailscale.com/types/views"
+ 	"tailscale.com/wgengine/netstack"
+ )
+ 
+-// Only the CLI supplies the port list via Go.env, before instantiation.
+-// Neither saved prefs nor a newIPN config alone may lower shields.
+-func forwardPorts(config js.Value) (map[uint16]bool, js.Value, error) {
+-	raw := os.Getenv("TS_WASM_FORWARD_TCP")
+-	if raw == "" {
+-		return nil, js.Undefined(), nil
++// Each replacement publishes an immutable allowlist. Reject delayed accepts
++// from a previous configuration, especially when a port changes protocol.
++type forwardTable struct {
++	Ports []uint16
++	HTTPS uint16
++	web   *httpsproxy.Listener
++}
++
++func (i *jsIPN) shieldsUp() bool { return i.forwards.Load() == nil }
++
++func (i *jsIPN) setPorts(raw string) error {
++	var next forwardTable
++	if err := json.Unmarshal([]byte(raw), &next); err != nil {
++		return err
+ 	}
+-	accept := config.Get("onTCP")
+-	if accept.Type() != js.TypeFunction {
+-		return nil, js.Undefined(), errors.New("missing TCP handler")
++	var table *forwardTable
++	if len(next.Ports) > 0 {
++		if slices.Contains(next.Ports, 0) || i.accept.Type() != js.TypeFunction {
++			return errors.New("invalid forwarding configuration")
++		}
++		table = &next
+ 	}
+-	ports := map[uint16]bool{}
+-	for _, part := range strings.Split(raw, ",") {
+-		n, err := strconv.ParseUint(part, 10, 16)
+-		if err != nil || n == 0 || ports[uint16(n)] {
+-			return nil, js.Undefined(), errors.New("invalid or duplicate TCP port")
++	if next.HTTPS != 0 {
++		if !slices.Contains(next.Ports, next.HTTPS) {
++			return errors.New("HTTPS port missing")
++		}
++		nm := i.lb.NetMapNoPeers()
++		if nm == nil {
++			return errors.New("no network map")
++		}
++		name := strings.TrimSuffix(nm.SelfName(), ".")
++		if name == "" || !slices.Contains(nm.DNS.CertDomains, name) {
++			return errors.New("enable MagicDNS and HTTPS certificates for this device before serving HTTPS")
++		}
++		get := func(ctx context.Context) (*tls.Certificate, error) {
++			pair, err := i.lb.GetCertPEM(ctx, name)
++			if err != nil {
++				return nil, err
++			}
++			cert, err := tls.X509KeyPair(pair.CertPEM, pair.KeyPEM)
++			return &cert, err
++		}
++		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
++		defer cancel()
++		if _, err := get(ctx); err != nil {
++			return err
+ 		}
+-		ports[uint16(n)] = true
++		next.web = httpsproxy.New(name, get, func() (net.Conn, error) {
++			a, b := net.Pipe()
++			i.deliver(&next, next.HTTPS, b, "pipe", "pipe")
++			return a, nil
++		})
+ 	}
+-	return ports, accept, nil
++	old := i.forwards.Swap(table)
++	if old != nil && old.web != nil {
++		old.web.Close()
++	}
++	if !i.enforcePrefs("forwarding") {
++		i.forwards.Store(nil)
++		if next.web != nil {
++			next.web.Close()
++		}
++		i.enforcePrefs("stop forwarding")
++		return errors.New("failed to set Tailscale shields")
++	}
++	return nil
+ }
+ 
+-func installForwarders(ns *netstack.Impl, lb *ipnlocal.LocalBackend, ports map[uint16]bool, accept js.Value) {
++func (i *jsIPN) deliver(t *forwardTable, port uint16, c net.Conn, local, remote string) {
++	s := &jsStream{conn: c, keepWriteOpen: true}
++	var deliver js.Func
++	deliver = js.FuncOf(func(js.Value, []js.Value) any {
++		defer deliver.Release()
++		defer func() {
++			if recover() != nil {
++				s.close()
++				s.release()
++			}
++		}()
++		if t != i.forwards.Load() {
++			s.close()
++			return nil
++		}
++		i.accept.Invoke(int(port), s.connection(local, remote))
++		return nil
++	})
++	js.Global().Call("setTimeout", deliver, 0)
++}
++
++func (i *jsIPN) installForwarders(ns *netstack.Impl) {
+ 	// Netstack applies the tailnet packet filter before these hooks. Always
+ 	// intercept unmatched flows to prevent its default localhost forwarding.
+-	ns.GetUDPHandlerForFlow = func(src, dst netip.AddrPort) (func(nettype.ConnPacketConn), bool) {
+-		return nil, true
+-	}
++	ns.GetUDPHandlerForFlow = func(src, dst netip.AddrPort) (func(nettype.ConnPacketConn), bool) { return nil, true }
+ 	ns.GetTCPHandlerForFlow = func(src, dst netip.AddrPort) (func(net.Conn), bool) {
+-		if !ports[dst.Port()] || lb.State() != ipn.Running {
++		t := i.forwards.Load()
++		if t == nil || !slices.Contains(t.Ports, dst.Port()) || i.lb.State() != ipn.Running {
+ 			return nil, true
+ 		}
+-		nm := lb.NetMapNoPeers()
++		nm := i.lb.NetMapNoPeers()
+ 		if nm == nil || !views.SliceContains(nm.GetAddresses(), netip.PrefixFrom(dst.Addr(), dst.Addr().BitLen())) {
+ 			return nil, true
+ 		}
+ 		return func(c net.Conn) {
+-			s := &jsStream{conn: c, keepWriteOpen: true}
+-			var deliver js.Func
+-			deliver = js.FuncOf(func(js.Value, []js.Value) any {
+-				defer deliver.Release()
+-				defer func() {
+-					if recover() != nil {
+-						s.close()
+-						s.release()
+-					}
+-				}()
+-				// The handshake may still be in progress, so use the flow addresses.
+-				accept.Invoke(int(dst.Port()), s.connection(dst.String(), src.String()))
+-				return nil
+-			})
+-			js.Global().Call("setTimeout", deliver, 0)
++			if dst.Port() == t.HTTPS {
++				t.web.Handle(c)
++				return
++			}
++			i.deliver(t, dst.Port(), c, dst.String(), src.String())
+ 		}, true
+ 	}
+ }
+diff --git a/cmd/tsconnect/wasm/httpsproxy/https.go b/cmd/tsconnect/wasm/httpsproxy/https.go
+new file mode 100644
+index 0000000..65aa836
+--- /dev/null
++++ b/cmd/tsconnect/wasm/httpsproxy/https.go
+@@ -0,0 +1,90 @@
++// Copyright (c) Tailscale Inc & contributors
++// SPDX-License-Identifier: BSD-3-Clause
++
++package httpsproxy
++
++import (
++	"context"
++	"crypto/tls"
++	"errors"
++	"net"
++	"net/http"
++	"net/http/httputil"
++	"net/url"
++	"strings"
++	"sync"
++	"time"
++)
++
++// Listener accepts only connections handed to it by the tailnet.
++type Listener struct {
++	incoming chan net.Conn
++	done     chan struct{}
++	once     sync.Once
++}
++
++func (l *Listener) Addr() net.Addr { return &net.TCPAddr{} }
++func (l *Listener) Close() error   { l.once.Do(func() { close(l.done) }); return nil }
++func (l *Listener) Accept() (net.Conn, error) {
++	select {
++	case <-l.done:
++		return nil, net.ErrClosed
++	case c := <-l.incoming:
++		return c, nil
++	}
++}
++
++// Handle hands an accepted connection to the HTTP server.
++func (l *Listener) Handle(c net.Conn) {
++	select {
++	case <-l.done:
++		c.Close()
++	case l.incoming <- c:
++	}
++}
++
++// New starts an HTTPS reverse proxy. The dialer is a fixed pipe to the
++// configured HTTP backend, never an address taken from a request.
++func New(name string, get func(context.Context) (*tls.Certificate, error), dial func() (net.Conn, error)) *Listener {
++	l := &Listener{incoming: make(chan net.Conn), done: make(chan struct{})}
++	tr := &http.Transport{
++		DialContext:     func(context.Context, string, string) (net.Conn, error) { return dial() },
++		IdleConnTimeout: 60 * time.Second,
++	}
++	proxy := &httputil.ReverseProxy{Transport: tr, Rewrite: func(r *httputil.ProxyRequest) {
++		r.SetURL(&url.URL{Scheme: "http", Host: "localhost"})
++		r.Out.Host = r.In.Host
++		for key := range r.Out.Header {
++			if strings.HasPrefix(strings.ToLower(key), "tailscale-") {
++				r.Out.Header.Del(key)
++			}
++		}
++		r.SetXForwarded()
++	}}
++	srv := &http.Server{
++		ReadHeaderTimeout: 15 * time.Second, IdleTimeout: 90 * time.Second,
++		TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: func(hi *tls.ClientHelloInfo) (*tls.Certificate, error) {
++			if !strings.EqualFold(hi.ServerName, name) {
++				return nil, errors.New("unexpected server name")
++			}
++			return get(hi.Context())
++		}},
++		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++			host := r.Host
++			if h, _, err := net.SplitHostPort(host); err == nil {
++				host = h
++			}
++			if !strings.EqualFold(host, name) || r.Method == "CONNECT" {
++				http.Error(w, "invalid target", http.StatusMisdirectedRequest)
++				return
++			}
++			proxy.ServeHTTP(w, r)
++		}),
++	}
++	go func() {
++		defer tr.CloseIdleConnections()
++		defer srv.Close()
++		srv.ServeTLS(l, "", "")
++	}()
++	return l
++}
+diff --git a/cmd/tsconnect/wasm/httpsproxy/https_test.go b/cmd/tsconnect/wasm/httpsproxy/https_test.go
+new file mode 100644
+index 0000000..8906213
+--- /dev/null
++++ b/cmd/tsconnect/wasm/httpsproxy/https_test.go
+@@ -0,0 +1,70 @@
++// Copyright (c) Tailscale Inc & contributors
++// SPDX-License-Identifier: BSD-3-Clause
++
++package httpsproxy
++
++import (
++	"context"
++	"crypto/tls"
++	"crypto/x509"
++	"io"
++	"net"
++	"net/http"
++	"net/http/httptest"
++	"testing"
++	"time"
++)
++
++func TestWebListener(t *testing.T) {
++	// httptest's certificate has an example.com SAN. Never register a
++	// domain or make a request to a public CA in this test.
++	testTLS := httptest.NewTLSServer(nil)
++	defer testTLS.Close()
++	roots := x509.NewCertPool()
++	roots.AddCert(testTLS.Certificate())
++	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		if r.Host != "example.com" || r.URL.RequestURI() != "/check?foo=bar" ||
++			r.Header.Get("Tailscale-User-Login") != "" || r.Header.Get("X-Forwarded-Proto") != "https" ||
++			r.Header.Get("X-Forwarded-For") == "fake" {
++			t.Errorf("wrong target or headers: %v", r)
++		}
++		io.WriteString(w, "ok")
++	}))
++	defer backend.Close()
++	l := New("example.com", func(context.Context) (*tls.Certificate, error) {
++		return &testTLS.TLS.Certificates[0], nil
++	}, func() (net.Conn, error) { return net.Dial("tcp", backend.Listener.Addr().String()) })
++	defer l.Close()
++	tr := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}, DialContext: func(context.Context, string, string) (net.Conn, error) {
++		a, b := net.Pipe()
++		go l.Handle(b)
++		return a, nil
++	}}
++	defer tr.CloseIdleConnections()
++	c := &http.Client{Transport: tr, Timeout: 5 * time.Second}
++	req, _ := http.NewRequest("GET", "https://example.com/check?foo=bar", nil)
++	req.Header.Set("Tailscale-User-Login", "spoofed")
++	req.Header.Set("X-Forwarded-For", "fake")
++	res, err := c.Do(req)
++	if err != nil {
++		t.Fatal(err)
++	}
++	body, err := io.ReadAll(res.Body)
++	res.Body.Close()
++	if err != nil || string(body) != "ok" {
++		t.Fatalf("response %q: %v", body, err)
++	}
++	req.Host = "other.example"
++	res, err = c.Do(req)
++	if err != nil {
++		t.Fatal(err)
++	}
++	res.Body.Close()
++	if res.StatusCode != http.StatusMisdirectedRequest {
++		t.Fatalf("bad Host returned %v", res.StatusCode)
++	}
++	if resp, err := c.Get("https://other.example/"); err == nil {
++		resp.Body.Close()
++		t.Fatal("accepted wrong SNI")
++	}
++}
+diff --git a/cmd/tsconnect/wasm/slicc_js.go b/cmd/tsconnect/wasm/slicc_js.go
+index 61702b5..5f1ff87 100644
+--- a/cmd/tsconnect/wasm/slicc_js.go
++++ b/cmd/tsconnect/wasm/slicc_js.go
+@@ -333,7 +333,7 @@ func (i *jsIPN) dial(network, addr string) js.Value {
+ 		if err != nil {
+ 			return nil, err
+ 		}
+-		s := &jsStream{conn: conn, keepWriteOpen: network == "tcp" && os.Getenv("TS_WASM_SOCKS5") == "1"}
++		s := &jsStream{conn: conn, keepWriteOpen: network == "tcp" && os.Getenv("TS_WASM_CLI") == "1"}
+ 		return s.connection(conn.LocalAddr().String(), conn.RemoteAddr().String()), nil
+ 	})
+ }
+@@ -358,6 +358,8 @@ func (s *jsStream) connection(local, remote string) map[string]any {
+ 				if err := cw.CloseWrite(); err != nil {
+ 					log.Printf("closeWrite: %v", err)
+ 				}
++			} else if conn.LocalAddr().Network() == "pipe" {
++				s.close()
+ 			}
+ 			return nil
+ 		}),
+@@ -519,7 +521,7 @@ func (i *jsIPN) loginWithKey(authKey string) {
+ // routes. A profile change (logout, a reused stateStorage) starts from
+ // ipn.NewPrefs, which has none of them.
+ func (i *jsIPN) prefsDrifted(p ipn.PrefsView) bool {
+-	return p.ShieldsUp() != i.shieldsUp || p.ControlURL() != i.controlURL || p.Hostname() != i.hostname || !p.RouteAll()
++	return p.ShieldsUp() != i.shieldsUp() || p.ControlURL() != i.controlURL || p.Hostname() != i.hostname || !p.RouteAll()
+ }
+ 
+ // enforcePrefs puts SLICC's required prefs back; it is called before every
+@@ -527,7 +529,7 @@ func (i *jsIPN) prefsDrifted(p ipn.PrefsView) bool {
+ func (i *jsIPN) enforcePrefs(why string) bool {
+ 	mp := &ipn.MaskedPrefs{
+ 		Prefs: ipn.Prefs{
+-			ShieldsUp:  i.shieldsUp,
++			ShieldsUp:  i.shieldsUp(),
+ 			ControlURL: i.controlURL,
+ 			Hostname:   i.hostname,
+ 			RouteAll:   true,
+diff --git a/cmd/tsconnect/wasm/wasm_js.go b/cmd/tsconnect/wasm/wasm_js.go
+index 006c882..c468db8 100644
+--- a/cmd/tsconnect/wasm/wasm_js.go
++++ b/cmd/tsconnect/wasm/wasm_js.go
+@@ -20,6 +20,7 @@
+ 	"net"
+ 	"net/http"
+ 	"net/netip"
++	"os"
+ 	"strings"
+ 	"sync"
+ 	"sync/atomic"
+@@ -64,11 +65,6 @@ func main() {
+ 
+ func newIPN(jsConfig js.Value) any {
+ 	netns.SetEnabled(false)
+-	ports, accept, err := forwardPorts(jsConfig)
+-	if err != nil {
+-		return newIPNError("TCP forwarding", err)
+-	}
+-
+ 	var store ipn.StateStore
+ 	if jsStateStorage := jsConfig.Get("stateStorage"); !jsStateStorage.IsUndefined() {
+ 		store = &jsStateStore{jsStateStorage}
+@@ -182,14 +178,8 @@ func newIPN(jsConfig js.Value) any {
+ 	if err != nil {
+ 		return newIPNError("ipnlocal.NewLocalBackend", err)
+ 	}
+-	installForwarders(ns, lb, ports, accept)
+-	if err := ns.Start(lb); err != nil {
+-		return newIPNError("netstack.Start", err)
+-	}
+-	srv.SetLocalBackend(lb)
+-
+ 	jsIPN := &jsIPN{
+-		shieldsUp:  len(ports) == 0,
++		accept:     jsConfig.Get("onTCP"),
+ 		dialer:     dialer,
+ 		srv:        srv,
+ 		lb:         lb,
+@@ -200,7 +190,13 @@ func newIPN(jsConfig js.Value) any {
+ 		ready:      make(chan struct{}),
+ 	}
+ 
+-	return map[string]any{
++	jsIPN.installForwarders(ns)
++	if err := ns.Start(lb); err != nil {
++		return newIPNError("netstack.Start", err)
++	}
++	srv.SetLocalBackend(lb)
++
++	api := map[string]any{
+ 		"run": js.FuncOf(func(this js.Value, args []js.Value) any {
+ 			if len(args) != 1 {
+ 				log.Fatal(`Usage: run({
+@@ -282,10 +278,15 @@ func newIPN(jsConfig js.Value) any {
+ 			return jsIPN.status()
+ 		}),
+ 	}
++	if os.Getenv("TS_WASM_CLI") == "1" {
++		api["cli"] = js.FuncOf(jsIPN.cli)
++	}
++	return api
+ }
+ 
+ type jsIPN struct {
+-	shieldsUp  bool
++	forwards   atomic.Pointer[forwardTable]
++	accept     js.Value
+ 	dialer     *tsdial.Dialer
+ 	srv        *ipnserver.Server
+ 	lb         *ipnlocal.LocalBackend
+@@ -414,7 +415,7 @@ func (i *jsIPN) run(jsCallbacks js.Value) {
+ 		prefs := &ipn.Prefs{
+ 			ControlURL:  i.controlURL,
+ 			RouteAll:    true,
+-			ShieldsUp:   i.shieldsUp,
++			ShieldsUp:   i.shieldsUp(),
+ 			WantRunning: true,
+ 			Hostname:    i.hostname,
+ 		}
+diff --git a/cmd/tsconnect/wasmbuild/wasmbuild.go b/cmd/tsconnect/wasmbuild/wasmbuild.go
+index 4a055c1..74d878e 100644
+--- a/cmd/tsconnect/wasmbuild/wasmbuild.go
++++ b/cmd/tsconnect/wasmbuild/wasmbuild.go
+@@ -45,11 +45,12 @@
+ //     "systray", "tundevstats", "wakeonlan": OS integrations not
+ //     applicable to a browser-hosted client.
+ //   - "aws", "cloud", "kube", "bird", "appconnectors", "conn25",
+-//     "relayserver", "serve", "acme", "tap", "tpm", "doctor",
++//     "relayserver", "serve", "tap", "tpm", "doctor",
+ //     "advertiseroutes", "advertiseexitnode", "useroutes",
+ //     "useexitnode": server-side or otherwise out of scope for the
+ //     SSH-in-browser / fetch-in-browser use case.
+ var Keep = []featuretags.FeatureTag{
++	"acme",     // CLI HTTPS certificates
+ 	"c2n",      // control-to-node mechanism the control client invokes
+ 	"dns",      // MagicDNS resolution in-process
+ 	"health",   // ipnstate/ipnlocal reference health warnables pervasively
+diff --git a/feature/acme/certstore.go b/feature/acme/certstore.go
+index a7b5aea..b502021 100644
+--- a/feature/acme/certstore.go
++++ b/feature/acme/certstore.go
+@@ -82,6 +82,9 @@ func certDir(b *ipnlocal.LocalBackend) (string, error) {
+ 
+ func (e *extension) getCertStore(b *ipnlocal.LocalBackend) (certStore, error) {
+ 	st := b.Sys().StateStore.Get()
++	if runtime.GOOS == "js" {
++		return certStateStore{StateStore: st}, nil
++	}
+ 	switch st.(type) {
+ 	case *store.FileStore:
+ 	case *mem.Store:
+diff --git a/ipn/ipnlocal/serve_disabled.go b/ipn/ipnlocal/serve_disabled.go
+index 7123ebe..2d08d52 100644
+--- a/ipn/ipnlocal/serve_disabled.go
++++ b/ipn/ipnlocal/serve_disabled.go
+@@ -35,3 +35,5 @@ func (*LocalBackend) HasFunnelForHostPort(host string, port uint16) bool {
+ func (b *LocalBackend) vipServicesFromPrefsLocked(prefs ipn.PrefsView) []*tailcfg.VIPService {
+ 	return nil
+ }
++
++func (*LocalBackend) ServeConfig() ipn.ServeConfigView { return ipn.ServeConfigView{} }
+-- 
+2.54.0 (Apple Git-157)
+

@@ -33,20 +33,20 @@ export function stream(conn, allowHalfOpen = false) {
   });
 }
 
-export async function nc(ipn, host, port) {
-  const socket = stream(await ipn.dial('tcp', address(host, port)));
+export async function nc(dial, host, port) {
+  const socket = await dial(address(host, port));
   process.stdin.pipe(socket).pipe(process.stdout, { end: false });
   await once(socket, 'end');
 }
 
 // Rex speaks HTTP and WebSocket on a Unix socket. Wrap those bytes in TLS
 // to the actual tailnet peer, keeping Rex's existing owner check on the server.
-async function bridge(local, ipn, peer) {
+async function bridge(local, dial, peer) {
   local.on('error', () => local.destroy());
-  const conn = await ipn.dial('tcp', address(peer.addresses[0], 443));
-  if (local.destroyed) return conn.close();
+  const conn = await dial(address(peer.addresses[0], 443));
+  if (local.destroyed) return conn.destroy();
   const remote = tlsConnect({
-    socket: stream(conn),
+    socket: conn,
     servername: peer.dnsName.replace(/\.$/, ''),
     rejectUnauthorized: true,
   });
@@ -67,7 +67,7 @@ async function runRex(binary, args) {
   return code ?? 1;
 }
 
-export async function rex(ipn, peers, host, args) {
+export async function rex(dial, peers, host, args) {
   if (host.startsWith('https://')) {
     const url = new URL(host);
     if (url.port || url.username || url.password || url.pathname !== '/' || url.search || url.hash)
@@ -83,7 +83,7 @@ export async function rex(ipn, peers, host, args) {
   const dir = mkdtempSync(join(tmpdir(), 'wasm-rex-'));
   const path = join(dir, 'rex.sock');
   const server = createServer((local) => {
-    bridge(local, ipn, peer).catch((err) => {
+    bridge(local, dial, peer).catch((err) => {
       console.error(`Rex connection: ${err.message}`);
       local.destroy();
     });

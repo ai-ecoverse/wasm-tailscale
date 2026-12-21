@@ -2,21 +2,25 @@ import { existsSync, lstatSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
+export function checkDirectory(dir) {
+  const stat = lstatSync(dir);
+  if (!stat.isDirectory() || stat.uid !== process.getuid() || (stat.mode & 0o077))
+    throw new Error(`Use a private state directory owned by you (mode 0700): ${dir}`);
+}
+
 // A profile is a device identity. Two simultaneous control clients with the
 // same keys would fight over which one receives the device's packets.
 export function openProfile(dir, { hostname, controlURL, login }) {
   const file = join(dir, 'node.sqlite');
   if (!login && !existsSync(file)) throw new Error('Sign in with wasm-tailscale login first');
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const stat = lstatSync(dir);
-  if (!stat.isDirectory() || stat.uid !== process.getuid() || (stat.mode & 0o077))
-    throw new Error(`Use a private state directory owned by you (mode 0700): ${dir}`);
+  checkDirectory(dir);
 
   const mask = process.umask(0o077);
   let db;
   try {
     db = new DatabaseSync(file);
-    process.once('exit', () => db.close());
+    process.once('exit', () => { if (db.isOpen) db.close(); });
   } finally {
     process.umask(mask);
   }
@@ -44,6 +48,11 @@ export function openProfile(dir, { hostname, controlURL, login }) {
   if (login) put.run('config', JSON.stringify(config));
   return {
     ...config,
+    release() {
+      // Bun can defer SQLite finalization while prepared statements exist.
+      db.exec('PRAGMA locking_mode=NORMAL; SELECT 1 FROM state LIMIT 1;');
+      db.close();
+    },
     ephemeral: false,
     stateStorage: {
       getState: (id) => get.get('ipn:' + id)?.value ?? '',
@@ -81,15 +90,14 @@ export class BunWebSocket extends WebSocket {
   }
 }
 
-async function loadWasm(controlURL, service) {
+async function loadWasm(controlURL) {
   if (process.versions.bun) globalThis.WebSocket = BunWebSocket;
   await import('../dist/wasm_exec.js');
   // wasm_exec normally sends Go logs (including sign-in URLs) to stdout.
   // Keep stdout byte-clean for nc and show the URL only on explicit login.
   globalThis.fs.writeSync = (_, data) => data.length;
   const go = new globalThis.Go();
-  if (service?.socks5) go.env.TS_WASM_SOCKS5 = '1';
-  if (service?.forwards.size) go.env.TS_WASM_FORWARD_TCP = [...service.forwards.keys()].join(',');
+  go.env.TS_WASM_CLI = '1';
   if (controlURL.startsWith('http://127.0.0.1:')) go.env.TS_DEBUG_USE_DERP_HTTP = '1';
   const wasm = readFileSync(new URL('../dist/main.wasm', import.meta.url));
   const { instance } = await WebAssembly.instantiate(wasm, go.importObject);
@@ -106,7 +114,7 @@ async function loadWasm(controlURL, service) {
 }
 
 export async function connect(profile, command, service) {
-  await loadWasm(profile.controlURL, service);
+  await loadWasm(profile.controlURL);
   const ipn = globalThis.newIPN({ ...profile, onTCP: service?.onTCP });
   if (ipn instanceof Error) throw ipn;
   const { promise, resolve, reject } = Promise.withResolvers();
@@ -150,6 +158,7 @@ export async function connect(profile, command, service) {
     },
   });
   await promise.finally(() => clearTimeout(timeout));
+  if (typeof ipn.cli !== 'function') throw new Error('Rebuild the WASM module for CLI support');
   const status = ipn.status();
   if (status instanceof Error) throw status;
   return { ipn, status: JSON.parse(status) };
