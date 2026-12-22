@@ -1,4 +1,4 @@
-From b213a3d6f43c853c52003b72785964f49f6d1168 Mon Sep 17 00:00:00 2001
+From 0173d9569c5e04bb28f341be44f318c6ebbee025 Mon Sep 17 00:00:00 2001
 From: Lars Trieloff <lars@trieloff.net>
 Date: Tue, 20 Oct 2026 21:59:51 +0200
 Subject: [PATCH] tsconnect: after our own close(), websocket keeps delivering
@@ -18,7 +18,7 @@ is torn down.
  3 files changed, 20 insertions(+), 21 deletions(-)
 
 diff --git a/cmd/tsconnect/wasm/slicc_websocket_js.go b/cmd/tsconnect/wasm/slicc_websocket_js.go
-index f9cc8ec..3a4b7da 100644
+index f9cc8ecac..3a4b7da07 100644
 --- a/cmd/tsconnect/wasm/slicc_websocket_js.go
 +++ b/cmd/tsconnect/wasm/slicc_websocket_js.go
 @@ -83,9 +83,7 @@ type jsWebSocket struct {
@@ -89,7 +89,7 @@ index f9cc8ec..3a4b7da 100644
  	ws.sendq = nil
  	ws.inflight = 0
 diff --git a/tempfork/coder/websocket/README.md b/tempfork/coder/websocket/README.md
-index 99b83ab..c666bf4 100644
+index 99b83ab75..c666bf46d 100644
 --- a/tempfork/coder/websocket/README.md
 +++ b/tempfork/coder/websocket/README.md
 @@ -16,6 +16,8 @@ The files are upstream's non-test, non-`js` files, unchanged except for:
@@ -102,7 +102,7 @@ index 99b83ab..c666bf4 100644
  `ws_js.go`, `netconn_js.go`, `internal/wsjs`, `wsjson` and the tests are left out.
  The rest of Tailscale keeps using `github.com/coder/websocket` itself.
 diff --git a/tempfork/coder/websocket/close.go b/tempfork/coder/websocket/close.go
-index 1f7be9d..6c79072 100644
+index 1f7be9d3c..6c7907297 100644
 --- a/tempfork/coder/websocket/close.go
 +++ b/tempfork/coder/websocket/close.go
 @@ -152,6 +152,10 @@ func (c *Conn) CloseNow() (err error) {

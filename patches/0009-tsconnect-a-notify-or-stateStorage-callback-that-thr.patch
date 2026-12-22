@@ -1,4 +1,4 @@
-From f9af71e5a21463fee539cfaa461ca81bd9301dae Mon Sep 17 00:00:00 2001
+From 0c6b3d525af7cd3f5c7454d216e6eab4daf1b308 Mon Sep 17 00:00:00 2001
 From: Lars Trieloff <lars@trieloff.net>
 Date: Fri, 9 Oct 2026 19:18:24 +0200
 Subject: [PATCH] tsconnect: a notify or stateStorage callback that throws no

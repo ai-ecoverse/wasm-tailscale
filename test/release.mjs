@@ -22,6 +22,8 @@ try {
   answers.set(path, [200, versions('0.0.0-stage', '1.104.1-3', '1.104.1-12', '1.104.1-9', '1.104.10-40', '1.104.1')]);
   assert.equal(await nextVersion({ registry, tag: 'v1.104.1' }), '1.104.1-13', 'one past the highest build of the tag');
   assert.equal(await nextVersion({ registry, tag: 'v1.106.0' }), '1.106.0-1', 'a new tag starts at 1');
+  answers.set(path, [200, versions('1.104.1-13', '1.104.1-14', '1.104.70-2')]);
+  assert.equal(await nextVersion({ registry, tag: 'v1.104.7' }), '1.104.7-1', 'a patch release of the same line starts at 1');
   answers.set(path, [404, {}]);
   assert.equal(await nextVersion({ registry, tag: 'v1.104.1' }), '1.104.1-1', 'an unpublished package starts at 1');
   answers.set(path, [503, {}]);

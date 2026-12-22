@@ -1,4 +1,4 @@
-From e5d0c202a1785cb8cee7290bc49654a99d3fc227 Mon Sep 17 00:00:00 2001
+From a62332901e7ea55e4475b5e3a75dca1859253929 Mon Sep 17 00:00:00 2001
 From: Codex <noreply@openai.com>
 Date: Mon, 21 Dec 2026 12:35:51 +0100
 Subject: [PATCH] tsconnect: add local CLI operations and HTTPS forwarding
@@ -21,7 +21,7 @@ Signed-off-by: Lars Trieloff <lars@trieloff.net>
 
 diff --git a/cmd/tsconnect/wasm/cli_js.go b/cmd/tsconnect/wasm/cli_js.go
 new file mode 100644
-index 0000000..e704b5b
+index 000000000..e704b5b29
 --- /dev/null
 +++ b/cmd/tsconnect/wasm/cli_js.go
 @@ -0,0 +1,70 @@
@@ -96,7 +96,7 @@ index 0000000..e704b5b
 +	})
 +}
 diff --git a/cmd/tsconnect/wasm/forward_js.go b/cmd/tsconnect/wasm/forward_js.go
-index 21df89d..da3414a 100644
+index 21df89daa..da3414ae9 100644
 --- a/cmd/tsconnect/wasm/forward_js.go
 +++ b/cmd/tsconnect/wasm/forward_js.go
 @@ -4,73 +4,132 @@
@@ -274,7 +274,7 @@ index 21df89d..da3414a 100644
  }
 diff --git a/cmd/tsconnect/wasm/httpsproxy/https.go b/cmd/tsconnect/wasm/httpsproxy/https.go
 new file mode 100644
-index 0000000..65aa836
+index 000000000..65aa836f0
 --- /dev/null
 +++ b/cmd/tsconnect/wasm/httpsproxy/https.go
 @@ -0,0 +1,90 @@
@@ -370,7 +370,7 @@ index 0000000..65aa836
 +}
 diff --git a/cmd/tsconnect/wasm/httpsproxy/https_test.go b/cmd/tsconnect/wasm/httpsproxy/https_test.go
 new file mode 100644
-index 0000000..8906213
+index 000000000..89062135e
 --- /dev/null
 +++ b/cmd/tsconnect/wasm/httpsproxy/https_test.go
 @@ -0,0 +1,70 @@
@@ -445,7 +445,7 @@ index 0000000..8906213
 +	}
 +}
 diff --git a/cmd/tsconnect/wasm/slicc_js.go b/cmd/tsconnect/wasm/slicc_js.go
-index 61702b5..5f1ff87 100644
+index 61702b53d..5f1ff8720 100644
 --- a/cmd/tsconnect/wasm/slicc_js.go
 +++ b/cmd/tsconnect/wasm/slicc_js.go
 @@ -333,7 +333,7 @@ func (i *jsIPN) dial(network, addr string) js.Value {
@@ -485,7 +485,7 @@ index 61702b5..5f1ff87 100644
  			Hostname:   i.hostname,
  			RouteAll:   true,
 diff --git a/cmd/tsconnect/wasm/wasm_js.go b/cmd/tsconnect/wasm/wasm_js.go
-index 006c882..c468db8 100644
+index 006c882a1..c468db8fe 100644
 --- a/cmd/tsconnect/wasm/wasm_js.go
 +++ b/cmd/tsconnect/wasm/wasm_js.go
 @@ -20,6 +20,7 @@
@@ -566,7 +566,7 @@ index 006c882..c468db8 100644
  			Hostname:    i.hostname,
  		}
 diff --git a/cmd/tsconnect/wasmbuild/wasmbuild.go b/cmd/tsconnect/wasmbuild/wasmbuild.go
-index 4a055c1..74d878e 100644
+index 4a055c144..74d878e4e 100644
 --- a/cmd/tsconnect/wasmbuild/wasmbuild.go
 +++ b/cmd/tsconnect/wasmbuild/wasmbuild.go
 @@ -45,11 +45,12 @@
@@ -584,7 +584,7 @@ index 4a055c1..74d878e 100644
  	"dns",      // MagicDNS resolution in-process
  	"health",   // ipnstate/ipnlocal reference health warnables pervasively
 diff --git a/feature/acme/certstore.go b/feature/acme/certstore.go
-index a7b5aea..b502021 100644
+index a7b5aea0d..b502021f2 100644
 --- a/feature/acme/certstore.go
 +++ b/feature/acme/certstore.go
 @@ -82,6 +82,9 @@ func certDir(b *ipnlocal.LocalBackend) (string, error) {
@@ -598,7 +598,7 @@ index a7b5aea..b502021 100644
  	case *store.FileStore:
  	case *mem.Store:
 diff --git a/ipn/ipnlocal/serve_disabled.go b/ipn/ipnlocal/serve_disabled.go
-index 7123ebe..2d08d52 100644
+index 7123ebe3b..2d08d528f 100644
 --- a/ipn/ipnlocal/serve_disabled.go
 +++ b/ipn/ipnlocal/serve_disabled.go
 @@ -35,3 +35,5 @@ func (*LocalBackend) HasFunnelForHostPort(host string, port uint16) bool {

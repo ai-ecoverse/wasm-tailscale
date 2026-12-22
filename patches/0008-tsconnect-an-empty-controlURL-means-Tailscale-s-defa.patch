@@ -1,4 +1,4 @@
-From 22e5501992899e74d0e942390d4d60e5860c17e8 Mon Sep 17 00:00:00 2001
+From 602925f0577e99e290fa0fa0704ab2632960eab6 Mon Sep 17 00:00:00 2001
 From: Lars Trieloff <lars@trieloff.net>
 Date: Fri, 9 Oct 2026 19:05:41 +0200
 Subject: [PATCH] tsconnect: an empty controlURL means Tailscale's default

@@ -1,8 +1,8 @@
-From 8c65a576f5954e6953f050bd6dd9ecb3d1eece33 Mon Sep 17 00:00:00 2001
+From 40c0993ea869896468a9fbd77009c0c3419da7ac Mon Sep 17 00:00:00 2001
 From: Lars Trieloff <lars@trieloff.net>
 Date: Thu, 15 Oct 2026 10:44:49 +0200
-Subject: [PATCH 16/16] tsconnect: websocket() opens a WebSocket over the
- tailnet, with Go's WebSocket on the IPN's dialer
+Subject: [PATCH] tsconnect: websocket() opens a WebSocket over the tailnet,
+ with Go's WebSocket on the IPN's dialer
 
 ---
  cmd/tsconnect/wasm/slicc_websocket_js.go | 649 +++++++++++++++++++++++
@@ -12,7 +12,7 @@ Subject: [PATCH 16/16] tsconnect: websocket() opens a WebSocket over the
 
 diff --git a/cmd/tsconnect/wasm/slicc_websocket_js.go b/cmd/tsconnect/wasm/slicc_websocket_js.go
 new file mode 100644
-index 0000000..20aa9a4
+index 000000000..20aa9a4da
 --- /dev/null
 +++ b/cmd/tsconnect/wasm/slicc_websocket_js.go
 @@ -0,0 +1,649 @@
@@ -666,7 +666,7 @@ index 0000000..20aa9a4
 +	}()
 +}
 diff --git a/cmd/tsconnect/wasm/wasm_js.go b/cmd/tsconnect/wasm/wasm_js.go
-index c42289f..c1a95c9 100644
+index c42289f65..c1a95c965 100644
 --- a/cmd/tsconnect/wasm/wasm_js.go
 +++ b/cmd/tsconnect/wasm/wasm_js.go
 @@ -253,6 +253,14 @@ func newIPN(jsConfig js.Value) any {

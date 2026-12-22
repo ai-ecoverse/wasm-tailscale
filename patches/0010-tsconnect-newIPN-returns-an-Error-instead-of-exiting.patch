@@ -1,4 +1,4 @@
-From d5a17c4b2d7b39e709644b37231e0122a1ab26fc Mon Sep 17 00:00:00 2001
+From beb0ca06cb2e59417e6ddf43bc0efd30c0b1c7c8 Mon Sep 17 00:00:00 2001
 From: Lars Trieloff <lars@trieloff.net>
 Date: Fri, 9 Oct 2026 19:57:08 +0200
 Subject: [PATCH] tsconnect: newIPN returns an Error instead of exiting when
