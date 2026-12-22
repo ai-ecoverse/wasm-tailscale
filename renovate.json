@@ -1,5 +1,24 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["github>ai-ecoverse/slicc-shared-web"],
-  "automerge": false
+  "automerge": false,
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/^upstream\\.json$/"],
+      "matchStrings": [
+        "\"tag\":\\s*\"(?<currentValue>v[^\"]+)\",\\s*\"commit\":\\s*\"(?<currentDigest>[0-9a-f]{40})\""
+      ],
+      "datasourceTemplate": "github-tags",
+      "depNameTemplate": "tailscale/tailscale",
+      "versioningTemplate": "semver-coerced"
+    }
+  ],
+  "packageRules": [
+    {
+      "matchDepNames": ["tailscale/tailscale"],
+      "automerge": false,
+      "platformAutomerge": false
+    }
+  ]
 }
