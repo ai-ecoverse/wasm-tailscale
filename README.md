@@ -120,7 +120,7 @@ Versions are `<tailscale version>-<n>`, for example `1.104.7-1`; `n` counts rele
 npm test            # builds, then runs every test below but logout-check
 node test/release.mjs # the next build number and the release's tarball check
 node test/go-version.mjs # main.wasm is built with go1.27.3 or newer, as build-info.json says
-(cd .build/tailscale && GOOS=js GOARCH=wasm ./tool/go run -exec "$(./tool/go env GOROOT)/lib/wasm/go_js_wasm_exec" "$OLDPWD/test/emudhra/main.go" "$OLDPWD/test/emudhra") # the build's Go refuses the eMudhra test chains on js/wasm
+test/emudhra.sh # the build's Go refuses the eMudhra test chains on js/wasm, run with only PATH so a large environment can't break it
 node test/smoke.mjs # reaches Tailscale's control plane, checks shields up and the API
 HEADSCALE=… node test/cli.mjs # approve a CLI login locally, rejoin from another process and log out
 node test/rex.mjs # local TLS and private socket test, requires openssl

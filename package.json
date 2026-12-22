@@ -16,8 +16,8 @@
     "include": ["@ai-ecoverse/wasm-tailscale"]
   },
   "scripts": {
-    "lint": "shellcheck build.sh scripts/*.sh && ./build.sh --patches",
-    "test": "node test/release.mjs && ./build.sh && node test/go-version.mjs && (cd \"${TAILSCALE_SRC:-.build/tailscale}\" && GOOS=js GOARCH=wasm ./tool/go run -exec \"$(./tool/go env GOROOT)/lib/wasm/go_js_wasm_exec\" \"$OLDPWD/test/emudhra/main.go\" \"$OLDPWD/test/emudhra\") && (cd \"${TAILSCALE_SRC:-.build/tailscale}\" && ./tool/go test ./cmd/tsconnect/wasm/httpsproxy) && node test/smoke.mjs && node test/empty-control-url.mjs && node test/throwing-callbacks.mjs && node test/storage-failure.mjs newipn && node test/storage-failure.mjs start && node test/login-bursts.mjs healthy && node test/login-bursts.mjs failed-start && node test/rex.mjs && scripts/local-tailnet.sh",
+    "lint": "shellcheck build.sh scripts/*.sh test/*.sh && ./build.sh --patches",
+    "test": "node test/release.mjs && ./build.sh && node test/go-version.mjs && test/emudhra.sh && (cd \"${TAILSCALE_SRC:-.build/tailscale}\" && ./tool/go test ./cmd/tsconnect/wasm/httpsproxy) && node test/smoke.mjs && node test/empty-control-url.mjs && node test/throwing-callbacks.mjs && node test/storage-failure.mjs newipn && node test/storage-failure.mjs start && node test/login-bursts.mjs healthy && node test/login-bursts.mjs failed-start && node test/rex.mjs && scripts/local-tailnet.sh",
     "release": "semantic-release",
     "trust": "npx fledgling sync -y --skip-publish",
     "trust:dry": "npx fledgling sync --dry-run -y --skip-publish"
