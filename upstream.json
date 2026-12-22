@@ -1,5 +1,5 @@
 {
   "repository": "https://github.com/tailscale/tailscale",
-  "tag": "v1.104.7",
-  "commit": "cbc74fe48ef1b1649f69a4d9a602319427e25102"
+  "tag": "v1.106.6",
+  "commit": "bd219a1824803eebe7d61aa7454d94c684f2d22d"
 }
