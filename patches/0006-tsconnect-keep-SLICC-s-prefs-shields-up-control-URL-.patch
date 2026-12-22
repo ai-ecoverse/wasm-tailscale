@@ -1,4 +1,4 @@
-From f41a21036c5753e1ae6f2a660ae7891d2898186a Mon Sep 17 00:00:00 2001
+From d3f288dc6722858ae49e84ca1918f0127b790386 Mon Sep 17 00:00:00 2001
 From: Lars Trieloff <lars@trieloff.net>
 Date: Fri, 9 Oct 2026 18:21:31 +0200
 Subject: [PATCH] tsconnect: keep SLICC's prefs (shields up, control URL,

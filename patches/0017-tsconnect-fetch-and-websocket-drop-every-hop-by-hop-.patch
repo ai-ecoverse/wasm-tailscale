@@ -1,4 +1,4 @@
-From f2bec654d472d2e9d1e403600d7bf6e485ceef2d Mon Sep 17 00:00:00 2001
+From ebb73e397dd5a4f6442b18de4608aaceec218648 Mon Sep 17 00:00:00 2001
 From: Lars Trieloff <lars@trieloff.net>
 Date: Mon, 19 Oct 2026 20:19:08 +0200
 Subject: [PATCH] tsconnect: fetch and websocket drop every hop-by-hop header,
@@ -10,7 +10,7 @@ Subject: [PATCH] tsconnect: fetch and websocket drop every hop-by-hop header,
  2 files changed, 43 insertions(+), 15 deletions(-)
 
 diff --git a/cmd/tsconnect/wasm/slicc_js.go b/cmd/tsconnect/wasm/slicc_js.go
-index d8db7fe..bc24cce 100644
+index d8db7fec8..bc24cce87 100644
 --- a/cmd/tsconnect/wasm/slicc_js.go
 +++ b/cmd/tsconnect/wasm/slicc_js.go
 @@ -79,6 +79,38 @@ func bytesToJS(b []byte) js.Value {
@@ -74,7 +74,7 @@ index d8db7fe..bc24cce 100644
  						hr.Header.Add(name, value)
  					}
 diff --git a/cmd/tsconnect/wasm/slicc_websocket_js.go b/cmd/tsconnect/wasm/slicc_websocket_js.go
-index 20aa9a4..fc7b6cd 100644
+index 20aa9a4da..fc7b6cd9f 100644
 --- a/cmd/tsconnect/wasm/slicc_websocket_js.go
 +++ b/cmd/tsconnect/wasm/slicc_websocket_js.go
 @@ -157,16 +157,10 @@ func wsReason(reason string) string {

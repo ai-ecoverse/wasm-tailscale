@@ -1,7 +1,7 @@
-From db289b5a6a694fa458a315737f722bb085a4940b Mon Sep 17 00:00:00 2001
+From ca7788a012bca6f29fe57fbd947513f6c7b44c54 Mon Sep 17 00:00:00 2001
 From: Lars Trieloff <lars@trieloff.net>
 Date: Thu, 15 Oct 2026 10:17:12 +0200
-Subject: [PATCH 15/16] tempfork/coder/websocket: coder/websocket v1.8.15's Go
+Subject: [PATCH] tempfork/coder/websocket: coder/websocket v1.8.15's Go
  implementation, built for js/wasm too
 
 Upstream compiles its Go WebSocket implementation only for !js and wraps
@@ -64,7 +64,7 @@ the internal import paths moved; see the README.
 
 diff --git a/tempfork/coder/websocket/LICENSE.txt b/tempfork/coder/websocket/LICENSE.txt
 new file mode 100644
-index 0000000..7e79329
+index 000000000..7e79329fc
 --- /dev/null
 +++ b/tempfork/coder/websocket/LICENSE.txt
 @@ -0,0 +1,13 @@
@@ -83,7 +83,7 @@ index 0000000..7e79329
 +OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 diff --git a/tempfork/coder/websocket/README.md b/tempfork/coder/websocket/README.md
 new file mode 100644
-index 0000000..99b83ab
+index 000000000..99b83ab75
 --- /dev/null
 +++ b/tempfork/coder/websocket/README.md
 @@ -0,0 +1,21 @@
@@ -110,7 +110,7 @@ index 0000000..99b83ab
 +The rest of Tailscale keeps using `github.com/coder/websocket` itself.
 diff --git a/tempfork/coder/websocket/accept.go b/tempfork/coder/websocket/accept.go
 new file mode 100644
-index 0000000..53f187c
+index 000000000..53f187cbe
 --- /dev/null
 +++ b/tempfork/coder/websocket/accept.go
 @@ -0,0 +1,376 @@
@@ -492,7 +492,7 @@ index 0000000..53f187c
 +}
 diff --git a/tempfork/coder/websocket/close.go b/tempfork/coder/websocket/close.go
 new file mode 100644
-index 0000000..1f7be9d
+index 000000000..1f7be9d3c
 --- /dev/null
 +++ b/tempfork/coder/websocket/close.go
 @@ -0,0 +1,333 @@
@@ -831,7 +831,7 @@ index 0000000..1f7be9d
 +}
 diff --git a/tempfork/coder/websocket/compress.go b/tempfork/coder/websocket/compress.go
 new file mode 100644
-index 0000000..5710e18
+index 000000000..5710e188a
 --- /dev/null
 +++ b/tempfork/coder/websocket/compress.go
 @@ -0,0 +1,232 @@
@@ -1069,7 +1069,7 @@ index 0000000..5710e18
 +}
 diff --git a/tempfork/coder/websocket/conn.go b/tempfork/coder/websocket/conn.go
 new file mode 100644
-index 0000000..d18712c
+index 000000000..d18712cab
 --- /dev/null
 +++ b/tempfork/coder/websocket/conn.go
 @@ -0,0 +1,314 @@
@@ -1389,7 +1389,7 @@ index 0000000..d18712c
 +func (*noCopy) Lock() {}
 diff --git a/tempfork/coder/websocket/dial.go b/tempfork/coder/websocket/dial.go
 new file mode 100644
-index 0000000..d11acd8
+index 000000000..d11acd8b0
 --- /dev/null
 +++ b/tempfork/coder/websocket/dial.go
 @@ -0,0 +1,345 @@
@@ -1740,7 +1740,7 @@ index 0000000..d11acd8
 +}
 diff --git a/tempfork/coder/websocket/doc.go b/tempfork/coder/websocket/doc.go
 new file mode 100644
-index 0000000..3b45a8e
+index 000000000..3b45a8e77
 --- /dev/null
 +++ b/tempfork/coder/websocket/doc.go
 @@ -0,0 +1,31 @@
@@ -1777,7 +1777,7 @@ index 0000000..3b45a8e
 +package websocket
 diff --git a/tempfork/coder/websocket/errors.go b/tempfork/coder/websocket/errors.go
 new file mode 100644
-index 0000000..bf4fc2b
+index 000000000..bf4fc2b01
 --- /dev/null
 +++ b/tempfork/coder/websocket/errors.go
 @@ -0,0 +1,8 @@
@@ -1791,7 +1791,7 @@ index 0000000..bf4fc2b
 +var ErrMessageTooBig = errors.New("websocket: message too big")
 diff --git a/tempfork/coder/websocket/frame.go b/tempfork/coder/websocket/frame.go
 new file mode 100644
-index 0000000..7cb4cb6
+index 000000000..7cb4cb667
 --- /dev/null
 +++ b/tempfork/coder/websocket/frame.go
 @@ -0,0 +1,171 @@
@@ -1968,7 +1968,7 @@ index 0000000..7cb4cb6
 +}
 diff --git a/tempfork/coder/websocket/hijack.go b/tempfork/coder/websocket/hijack.go
 new file mode 100644
-index 0000000..79792d2
+index 000000000..79792d2a3
 --- /dev/null
 +++ b/tempfork/coder/websocket/hijack.go
 @@ -0,0 +1,31 @@
@@ -2005,7 +2005,7 @@ index 0000000..79792d2
 +}
 diff --git a/tempfork/coder/websocket/internal/bpool/bpool.go b/tempfork/coder/websocket/internal/bpool/bpool.go
 new file mode 100644
-index 0000000..12cf577
+index 000000000..12cf577a9
 --- /dev/null
 +++ b/tempfork/coder/websocket/internal/bpool/bpool.go
 @@ -0,0 +1,25 @@
@@ -2036,7 +2036,7 @@ index 0000000..12cf577
 +}
 diff --git a/tempfork/coder/websocket/internal/errd/wrap.go b/tempfork/coder/websocket/internal/errd/wrap.go
 new file mode 100644
-index 0000000..c80d0a6
+index 000000000..c80d0a653
 --- /dev/null
 +++ b/tempfork/coder/websocket/internal/errd/wrap.go
 @@ -0,0 +1,14 @@
@@ -2056,7 +2056,7 @@ index 0000000..c80d0a6
 +}
 diff --git a/tempfork/coder/websocket/internal/util/util.go b/tempfork/coder/websocket/internal/util/util.go
 new file mode 100644
-index 0000000..aa21070
+index 000000000..aa2107031
 --- /dev/null
 +++ b/tempfork/coder/websocket/internal/util/util.go
 @@ -0,0 +1,15 @@
@@ -2077,7 +2077,7 @@ index 0000000..aa21070
 +}
 diff --git a/tempfork/coder/websocket/internal/xsync/go.go b/tempfork/coder/websocket/internal/xsync/go.go
 new file mode 100644
-index 0000000..5229b12
+index 000000000..5229b12a1
 --- /dev/null
 +++ b/tempfork/coder/websocket/internal/xsync/go.go
 @@ -0,0 +1,26 @@
@@ -2109,7 +2109,7 @@ index 0000000..5229b12
 +}
 diff --git a/tempfork/coder/websocket/mask.go b/tempfork/coder/websocket/mask.go
 new file mode 100644
-index 0000000..7bc0c8d
+index 000000000..7bc0c8d5f
 --- /dev/null
 +++ b/tempfork/coder/websocket/mask.go
 @@ -0,0 +1,128 @@
@@ -2243,7 +2243,7 @@ index 0000000..7bc0c8d
 +}
 diff --git a/tempfork/coder/websocket/mask_amd64.s b/tempfork/coder/websocket/mask_amd64.s
 new file mode 100644
-index 0000000..bd42be3
+index 000000000..bd42be31f
 --- /dev/null
 +++ b/tempfork/coder/websocket/mask_amd64.s
 @@ -0,0 +1,127 @@
@@ -2376,7 +2376,7 @@ index 0000000..bd42be3
 +	RET
 diff --git a/tempfork/coder/websocket/mask_arm64.s b/tempfork/coder/websocket/mask_arm64.s
 new file mode 100644
-index 0000000..e494b43
+index 000000000..e494b43ab
 --- /dev/null
 +++ b/tempfork/coder/websocket/mask_arm64.s
 @@ -0,0 +1,72 @@
@@ -2454,7 +2454,7 @@ index 0000000..e494b43
 +	RET
 diff --git a/tempfork/coder/websocket/mask_asm.go b/tempfork/coder/websocket/mask_asm.go
 new file mode 100644
-index 0000000..f9484b5
+index 000000000..f9484b5bc
 --- /dev/null
 +++ b/tempfork/coder/websocket/mask_asm.go
 @@ -0,0 +1,26 @@
@@ -2486,7 +2486,7 @@ index 0000000..f9484b5
 +func maskAsm(b *byte, len int, key uint32) uint32
 diff --git a/tempfork/coder/websocket/mask_go.go b/tempfork/coder/websocket/mask_go.go
 new file mode 100644
-index 0000000..b0b0a05
+index 000000000..b0b0a054d
 --- /dev/null
 +++ b/tempfork/coder/websocket/mask_go.go
 @@ -0,0 +1,7 @@
@@ -2499,7 +2499,7 @@ index 0000000..b0b0a05
 +}
 diff --git a/tempfork/coder/websocket/netconn.go b/tempfork/coder/websocket/netconn.go
 new file mode 100644
-index 0000000..1f73b04
+index 000000000..1f73b04be
 --- /dev/null
 +++ b/tempfork/coder/websocket/netconn.go
 @@ -0,0 +1,233 @@
@@ -2738,7 +2738,7 @@ index 0000000..1f73b04
 +}
 diff --git a/tempfork/coder/websocket/netconn_notjs.go b/tempfork/coder/websocket/netconn_notjs.go
 new file mode 100644
-index 0000000..5baa226
+index 000000000..5baa22680
 --- /dev/null
 +++ b/tempfork/coder/websocket/netconn_notjs.go
 @@ -0,0 +1,17 @@
@@ -2761,7 +2761,7 @@ index 0000000..5baa226
 +}
 diff --git a/tempfork/coder/websocket/read.go b/tempfork/coder/websocket/read.go
 new file mode 100644
-index 0000000..4940b40
+index 000000000..4940b4075
 --- /dev/null
 +++ b/tempfork/coder/websocket/read.go
 @@ -0,0 +1,539 @@
@@ -3306,7 +3306,7 @@ index 0000000..4940b40
 +}
 diff --git a/tempfork/coder/websocket/stringer.go b/tempfork/coder/websocket/stringer.go
 new file mode 100644
-index 0000000..5a66ba2
+index 000000000..5a66ba290
 --- /dev/null
 +++ b/tempfork/coder/websocket/stringer.go
 @@ -0,0 +1,91 @@
@@ -3403,7 +3403,7 @@ index 0000000..5a66ba2
 +}
 diff --git a/tempfork/coder/websocket/write.go b/tempfork/coder/websocket/write.go
 new file mode 100644
-index 0000000..bb85887
+index 000000000..bb8588764
 --- /dev/null
 +++ b/tempfork/coder/websocket/write.go
 @@ -0,0 +1,428 @@

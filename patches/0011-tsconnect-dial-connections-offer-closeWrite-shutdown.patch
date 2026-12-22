@@ -1,4 +1,4 @@
-From 7ac88f079f259b70d18616dd7cde99c7966a77d1 Mon Sep 17 00:00:00 2001
+From 56c2805698bb3335196dc8ac5665c2bbffe7d078 Mon Sep 17 00:00:00 2001
 From: Lars Trieloff <lars@trieloff.net>
 Date: Fri, 9 Oct 2026 20:28:22 +0200
 Subject: [PATCH] tsconnect: dial connections offer closeWrite (shutdown

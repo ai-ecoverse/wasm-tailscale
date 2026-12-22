@@ -1,4 +1,4 @@
-From 5cc5bf43065d4c635233a48515a75335394f648f Mon Sep 17 00:00:00 2001
+From a8d3512a70d14401aaafd9b9b5fd11ae7bb3b557 Mon Sep 17 00:00:00 2001
 From: Lars Trieloff <lars@trieloff.net>
 Date: Mon, 19 Oct 2026 20:50:40 +0200
 Subject: [PATCH] tsconnect: websocket refuses a text send over 64 MiB before
@@ -9,7 +9,7 @@ Subject: [PATCH] tsconnect: websocket refuses a text send over 64 MiB before
  1 file changed, 38 insertions(+), 4 deletions(-)
 
 diff --git a/cmd/tsconnect/wasm/slicc_websocket_js.go b/cmd/tsconnect/wasm/slicc_websocket_js.go
-index fc7b6cd..18efe95 100644
+index fc7b6cd9f..18efe95e1 100644
 --- a/cmd/tsconnect/wasm/slicc_websocket_js.go
 +++ b/cmd/tsconnect/wasm/slicc_websocket_js.go
 @@ -41,6 +41,8 @@

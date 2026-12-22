@@ -1,4 +1,4 @@
-From 59c7f6a3484ebe1dffd29bd63a718668719463c3 Mon Sep 17 00:00:00 2001
+From d8e4a9dde3c9d01a6506179ea2bddbfcb3965209 Mon Sep 17 00:00:00 2001
 From: Lars Trieloff <lars@trieloff.net>
 Date: Fri, 9 Oct 2026 20:38:07 +0200
 Subject: [PATCH] tsconnect: login after a failed start starts again instead of

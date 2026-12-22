@@ -99,9 +99,9 @@ On top of upstream tsconnect's `run`, `login`, `logout`, `ssh` and `fetch(url)`:
 
 ## The package
 
-- `dist/main.wasm`: about 30 MB, 4.7 MB with brotli.
+- `dist/main.wasm`: about 32 MB, 5.3 MB with brotli.
 - `dist/wasm_exec.js`: from the same Go toolchain.
-- `dist/build-info.json`: the Tailscale tag and commit, the Go version, the sha256 of every patch and file.
+- `dist/build-info.json`: the Tailscale tag and commit, the Go version (go1.27.3 or newer, which refuses the distrusted eMudhra intermediates of GO-2026-6809), the sha256 of every patch and file.
 - `THIRD-PARTY-NOTICES.md`: the licences of everything linked into `main.wasm` (see below).
 - `index.d.ts`: the API above.
 
@@ -111,7 +111,7 @@ To load it, run `wasm_exec.js` (it defines `globalThis.Go`), instantiate `main.w
 
 `THIRD-PARTY-NOTICES.md` lists every Go module linked into `main.wasm`, with its licence, copyright and NOTICE files, plus the Go standard library's licence. `build.sh` generates it from `go list -deps` with the build's tags.
 
-Versions are `<tailscale version>-<n>`, for example `1.104.1-1`; `n` counts releases of the same tag.
+Versions are `<tailscale version>-<n>`, for example `1.104.7-1`; `n` counts releases of the same tag.
 
 ## Build
 
@@ -119,6 +119,8 @@ Versions are `<tailscale version>-<n>`, for example `1.104.1-1`; `n` counts rele
 ./build.sh          # clones into .build/tailscale, or set TAILSCALE_SRC
 npm test            # builds, then runs every test below but logout-check
 node test/release.mjs # the next build number and the release's tarball check
+node test/go-version.mjs # main.wasm is built with go1.27.3 or newer, as build-info.json says
+(cd .build/tailscale && GOOS=js GOARCH=wasm ./tool/go run -exec "$(./tool/go env GOROOT)/lib/wasm/go_js_wasm_exec" "$OLDPWD/test/emudhra/main.go" "$OLDPWD/test/emudhra") # the build's Go refuses the eMudhra test chains on js/wasm
 node test/smoke.mjs # reaches Tailscale's control plane, checks shields up and the API
 HEADSCALE=… node test/cli.mjs # approve a CLI login locally, rejoin from another process and log out
 node test/rex.mjs # local TLS and private socket test, requires openssl
@@ -135,7 +137,7 @@ scripts/local-tailnet.sh # a tailnet of its own: join, dial a peer, half-close, 
 node test/logout-check.mjs # interactive: join, logout, login again; prints sign-in links to /tmp/logout-check.out
 ```
 
-`scripts/local-tailnet.sh` downloads pinned, sha256-checked headscale 0.29.4 and Tailscale 1.104.1 (Linux x86_64) into a temporary directory, or uses `HEADSCALE`, `TAILSCALED` and `TAILSCALE` when all three are set, and runs the local tailnet, CLI, forwarding and control tests.
+`scripts/local-tailnet.sh` downloads pinned, sha256-checked headscale 0.29.4 and Tailscale 1.104.7 (Linux x86_64) into a temporary directory, or uses `HEADSCALE`, `TAILSCALED` and `TAILSCALE` when all three are set, and runs the local tailnet, CLI, forwarding and control tests.
 
 The build uses Tailscale's pinned Go toolchain (`./tool/go`), `-trimpath`, `-buildvcs=false` and an empty build ID, so the same tag, patches and version give the same `main.wasm` on any machine. The version is baked in, so a build outside a release says `0.0.0-dev`.
 

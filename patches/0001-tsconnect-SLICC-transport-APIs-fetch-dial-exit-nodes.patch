@@ -1,4 +1,4 @@
-From 91d453890beafc89d435f620c3f10a814b02daa2 Mon Sep 17 00:00:00 2001
+From 3a76cbd57751da95fbde16a9d786f3ea1e6896f1 Mon Sep 17 00:00:00 2001
 From: Lars Trieloff <lars@trieloff.net>
 Date: Fri, 9 Oct 2026 12:50:23 +0200
 Subject: [PATCH] tsconnect: SLICC transport APIs (fetch, dial, exit nodes,
