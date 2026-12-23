@@ -1,4 +1,4 @@
-From ebb73e397dd5a4f6442b18de4608aaceec218648 Mon Sep 17 00:00:00 2001
+From 2ed4442f15d962a972b353e7a407fecdd350f5f9 Mon Sep 17 00:00:00 2001
 From: Lars Trieloff <lars@trieloff.net>
 Date: Mon, 19 Oct 2026 20:19:08 +0200
 Subject: [PATCH] tsconnect: fetch and websocket drop every hop-by-hop header,

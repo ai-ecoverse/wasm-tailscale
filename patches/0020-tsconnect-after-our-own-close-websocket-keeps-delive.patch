@@ -1,4 +1,4 @@
-From 0173d9569c5e04bb28f341be44f318c6ebbee025 Mon Sep 17 00:00:00 2001
+From e0cc7b2b10a671594f11f56419efdc25853a5f9d Mon Sep 17 00:00:00 2001
 From: Lars Trieloff <lars@trieloff.net>
 Date: Tue, 20 Oct 2026 21:59:51 +0200
 Subject: [PATCH] tsconnect: after our own close(), websocket keeps delivering

@@ -1,4 +1,4 @@
-From bbf29f3e5aa320266d605906ba9d2603d2fe4ff1 Mon Sep 17 00:00:00 2001
+From 0c6af83f6928388dcaa48f40d37bc810051b1276 Mon Sep 17 00:00:00 2001
 From: Lars Trieloff <lars@trieloff.net>
 Date: Mon, 19 Oct 2026 22:13:17 +0200
 Subject: [PATCH] tsconnect: a closed WebSocket drops unread messages only when

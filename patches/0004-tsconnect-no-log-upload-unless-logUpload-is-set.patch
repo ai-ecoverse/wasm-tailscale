@@ -1,4 +1,4 @@
-From 1868c128927d1cab67c9cf772eea44d41a3c8b09 Mon Sep 17 00:00:00 2001
+From 8c243dd9ebec86c3111960dcf0bdd06997f62f80 Mon Sep 17 00:00:00 2001
 From: Lars Trieloff <lars@trieloff.net>
 Date: Fri, 9 Oct 2026 17:09:43 +0200
 Subject: [PATCH] tsconnect: no log upload unless logUpload is set
@@ -8,10 +8,10 @@ Subject: [PATCH] tsconnect: no log upload unless logUpload is set
  1 file changed, 4 insertions(+), 2 deletions(-)
 
 diff --git a/cmd/tsconnect/wasm/wasm_js.go b/cmd/tsconnect/wasm/wasm_js.go
-index 42829fdb8..730c5f20e 100644
+index 0926eb978..0503db7f5 100644
 --- a/cmd/tsconnect/wasm/wasm_js.go
 +++ b/cmd/tsconnect/wasm/wasm_js.go
-@@ -109,8 +109,10 @@ func newIPN(jsConfig js.Value) map[string]any {
+@@ -110,8 +110,10 @@ func newIPN(jsConfig js.Value) map[string]any {
  
  		HTTPC: &http.Client{Transport: &noCORSTransport{http.DefaultTransport}},
  	}

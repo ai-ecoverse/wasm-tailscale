@@ -1,4 +1,4 @@
-From d8e4a9dde3c9d01a6506179ea2bddbfcb3965209 Mon Sep 17 00:00:00 2001
+From 3b22f6d146360042dad23ffd406ee0add56389ca Mon Sep 17 00:00:00 2001
 From: Lars Trieloff <lars@trieloff.net>
 Date: Fri, 9 Oct 2026 20:38:07 +0200
 Subject: [PATCH] tsconnect: login after a failed start starts again instead of
@@ -44,10 +44,10 @@ index f7489c117..84be4356d 100644
 +	return true
 +}
 diff --git a/cmd/tsconnect/wasm/wasm_js.go b/cmd/tsconnect/wasm/wasm_js.go
-index afa6d4841..adc6faba7 100644
+index 7070b2355..9118894a2 100644
 --- a/cmd/tsconnect/wasm/wasm_js.go
 +++ b/cmd/tsconnect/wasm/wasm_js.go
-@@ -287,6 +287,13 @@ type jsIPN struct {
+@@ -289,6 +289,13 @@ type jsIPN struct {
  	// closed once run's Start has returned; logins wait for it.
  	started atomic.Bool
  	ready   chan struct{}
@@ -61,7 +61,7 @@ index afa6d4841..adc6faba7 100644
  }
  
  var jsIPNState = map[ipn.State]string{
-@@ -308,6 +315,7 @@ type jsIPN struct {
+@@ -310,6 +317,7 @@ type jsIPN struct {
  
  func (i *jsIPN) run(jsCallbacks js.Value) {
  	i.started.Store(true)
@@ -69,7 +69,7 @@ index afa6d4841..adc6faba7 100644
  	notifyState := func(state ipn.State) {
  		callLater(jsCallbacks, "notifyState", jsIPNState[state])
  	}
-@@ -395,10 +403,12 @@ func (i *jsIPN) run(jsCallbacks js.Value) {
+@@ -397,10 +405,12 @@ func (i *jsIPN) run(jsCallbacks js.Value) {
  		} else if ip, err := netip.ParseAddr(i.exitNode); err == nil {
  			prefs.ExitNodeIP = ip
  		}
@@ -82,7 +82,7 @@ index afa6d4841..adc6faba7 100644
  		close(i.ready)
  		if err != nil {
  			// A Start that fails (a stateStorage that throws, say) leaves
-@@ -426,7 +436,7 @@ func (i *jsIPN) login() {
+@@ -428,7 +438,7 @@ func (i *jsIPN) login() {
  	}
  	go func() {
  		<-i.ready

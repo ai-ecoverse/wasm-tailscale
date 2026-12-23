@@ -1,4 +1,4 @@
-From 7094e80f867fa7d3f6a53987fa42a0396d7b1122 Mon Sep 17 00:00:00 2001
+From 5afea0f8e669bc455882cef6074d53d54aff76c6 Mon Sep 17 00:00:00 2001
 From: Lars Trieloff <lars@trieloff.net>
 Date: Fri, 9 Oct 2026 17:35:17 +0200
 Subject: [PATCH] tsconnect: refuse login before run, and keep shields up on
@@ -40,7 +40,7 @@ index 22d15d948..addc8e021 100644
  	}()
  }
 diff --git a/cmd/tsconnect/wasm/wasm_js.go b/cmd/tsconnect/wasm/wasm_js.go
-index 730c5f20e..137928d70 100644
+index 0503db7f5..45e360e53 100644
 --- a/cmd/tsconnect/wasm/wasm_js.go
 +++ b/cmd/tsconnect/wasm/wasm_js.go
 @@ -22,6 +22,7 @@
@@ -51,7 +51,7 @@ index 730c5f20e..137928d70 100644
  	"syscall/js"
  	"time"
  
-@@ -270,6 +271,10 @@ type jsIPN struct {
+@@ -272,6 +273,10 @@ type jsIPN struct {
  
  	clientsMu sync.Mutex
  	clients   map[[2]bool]*http.Client
@@ -62,7 +62,7 @@ index 730c5f20e..137928d70 100644
  }
  
  var jsIPNState = map[ipn.State]string{
-@@ -290,6 +295,7 @@ type jsIPN struct {
+@@ -292,6 +297,7 @@ type jsIPN struct {
  }
  
  func (i *jsIPN) run(jsCallbacks js.Value) {
@@ -70,7 +70,7 @@ index 730c5f20e..137928d70 100644
  	notifyState := func(state ipn.State) {
  		jsCallbacks.Call("notifyState", jsIPNState[state])
  	}
-@@ -395,6 +401,10 @@ func (i *jsIPN) run(jsCallbacks js.Value) {
+@@ -397,6 +403,10 @@ func (i *jsIPN) run(jsCallbacks js.Value) {
  }
  
  func (i *jsIPN) login() {

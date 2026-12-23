@@ -1,4 +1,4 @@
-From a62332901e7ea55e4475b5e3a75dca1859253929 Mon Sep 17 00:00:00 2001
+From 574143eaf70231a1cd69ab32f3c30df45ef1ef02 Mon Sep 17 00:00:00 2001
 From: Codex <noreply@openai.com>
 Date: Mon, 21 Dec 2026 12:35:51 +0100
 Subject: [PATCH] tsconnect: add local CLI operations and HTTPS forwarding
@@ -13,8 +13,7 @@ Signed-off-by: Lars Trieloff <lars@trieloff.net>
  cmd/tsconnect/wasm/wasm_js.go               |  31 ++---
  cmd/tsconnect/wasmbuild/wasmbuild.go        |   3 +-
  feature/acme/certstore.go                   |   3 +
- ipn/ipnlocal/serve_disabled.go              |   2 +
- 9 files changed, 357 insertions(+), 59 deletions(-)
+ 8 files changed, 355 insertions(+), 59 deletions(-)
  create mode 100644 cmd/tsconnect/wasm/cli_js.go
  create mode 100644 cmd/tsconnect/wasm/httpsproxy/https.go
  create mode 100644 cmd/tsconnect/wasm/httpsproxy/https_test.go
@@ -485,7 +484,7 @@ index 61702b53d..5f1ff8720 100644
  			Hostname:   i.hostname,
  			RouteAll:   true,
 diff --git a/cmd/tsconnect/wasm/wasm_js.go b/cmd/tsconnect/wasm/wasm_js.go
-index 006c882a1..c468db8fe 100644
+index 7bdf00ec3..7f4deb56a 100644
 --- a/cmd/tsconnect/wasm/wasm_js.go
 +++ b/cmd/tsconnect/wasm/wasm_js.go
 @@ -20,6 +20,7 @@
@@ -496,7 +495,7 @@ index 006c882a1..c468db8fe 100644
  	"strings"
  	"sync"
  	"sync/atomic"
-@@ -64,11 +65,6 @@ func main() {
+@@ -65,11 +66,6 @@ func main() {
  
  func newIPN(jsConfig js.Value) any {
  	netns.SetEnabled(false)
@@ -508,7 +507,7 @@ index 006c882a1..c468db8fe 100644
  	var store ipn.StateStore
  	if jsStateStorage := jsConfig.Get("stateStorage"); !jsStateStorage.IsUndefined() {
  		store = &jsStateStore{jsStateStorage}
-@@ -182,14 +178,8 @@ func newIPN(jsConfig js.Value) any {
+@@ -184,14 +180,8 @@ func newIPN(jsConfig js.Value) any {
  	if err != nil {
  		return newIPNError("ipnlocal.NewLocalBackend", err)
  	}
@@ -524,7 +523,7 @@ index 006c882a1..c468db8fe 100644
  		dialer:     dialer,
  		srv:        srv,
  		lb:         lb,
-@@ -200,7 +190,13 @@ func newIPN(jsConfig js.Value) any {
+@@ -202,7 +192,13 @@ func newIPN(jsConfig js.Value) any {
  		ready:      make(chan struct{}),
  	}
  
@@ -539,7 +538,7 @@ index 006c882a1..c468db8fe 100644
  		"run": js.FuncOf(func(this js.Value, args []js.Value) any {
  			if len(args) != 1 {
  				log.Fatal(`Usage: run({
-@@ -282,10 +278,15 @@ func newIPN(jsConfig js.Value) any {
+@@ -284,10 +280,15 @@ func newIPN(jsConfig js.Value) any {
  			return jsIPN.status()
  		}),
  	}
@@ -556,7 +555,7 @@ index 006c882a1..c468db8fe 100644
  	dialer     *tsdial.Dialer
  	srv        *ipnserver.Server
  	lb         *ipnlocal.LocalBackend
-@@ -414,7 +415,7 @@ func (i *jsIPN) run(jsCallbacks js.Value) {
+@@ -416,7 +417,7 @@ func (i *jsIPN) run(jsCallbacks js.Value) {
  		prefs := &ipn.Prefs{
  			ControlURL:  i.controlURL,
  			RouteAll:    true,
@@ -584,10 +583,10 @@ index 4a055c144..74d878e4e 100644
  	"dns",      // MagicDNS resolution in-process
  	"health",   // ipnstate/ipnlocal reference health warnables pervasively
 diff --git a/feature/acme/certstore.go b/feature/acme/certstore.go
-index a7b5aea0d..b502021f2 100644
+index 0c77fbaf0..0a02f8226 100644
 --- a/feature/acme/certstore.go
 +++ b/feature/acme/certstore.go
-@@ -82,6 +82,9 @@ func certDir(b *ipnlocal.LocalBackend) (string, error) {
+@@ -86,6 +86,9 @@ func certDir(b *ipnlocal.LocalBackend) (string, error) {
  
  func (e *extension) getCertStore(b *ipnlocal.LocalBackend) (certStore, error) {
  	st := b.Sys().StateStore.Get()
@@ -597,16 +596,6 @@ index a7b5aea0d..b502021f2 100644
  	switch st.(type) {
  	case *store.FileStore:
  	case *mem.Store:
-diff --git a/ipn/ipnlocal/serve_disabled.go b/ipn/ipnlocal/serve_disabled.go
-index 7123ebe3b..2d08d528f 100644
---- a/ipn/ipnlocal/serve_disabled.go
-+++ b/ipn/ipnlocal/serve_disabled.go
-@@ -35,3 +35,5 @@ func (*LocalBackend) HasFunnelForHostPort(host string, port uint16) bool {
- func (b *LocalBackend) vipServicesFromPrefsLocked(prefs ipn.PrefsView) []*tailcfg.VIPService {
- 	return nil
- }
-+
-+func (*LocalBackend) ServeConfig() ipn.ServeConfigView { return ipn.ServeConfigView{} }
 -- 
 2.54.0 (Apple Git-157)
 

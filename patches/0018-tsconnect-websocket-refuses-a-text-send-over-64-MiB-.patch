@@ -1,4 +1,4 @@
-From a8d3512a70d14401aaafd9b9b5fd11ae7bb3b557 Mon Sep 17 00:00:00 2001
+From 4557ebbc530e34af8513e47f1034b08462b95f0e Mon Sep 17 00:00:00 2001
 From: Lars Trieloff <lars@trieloff.net>
 Date: Mon, 19 Oct 2026 20:50:40 +0200
 Subject: [PATCH] tsconnect: websocket refuses a text send over 64 MiB before

@@ -1,4 +1,4 @@
-From beb0ca06cb2e59417e6ddf43bc0efd30c0b1c7c8 Mon Sep 17 00:00:00 2001
+From e3314f793c35d53a9048a8a37d019867b4410391 Mon Sep 17 00:00:00 2001
 From: Lars Trieloff <lars@trieloff.net>
 Date: Fri, 9 Oct 2026 19:57:08 +0200
 Subject: [PATCH] tsconnect: newIPN returns an Error instead of exiting when
@@ -27,10 +27,10 @@ index 0c37045f4..3467215d3 100644
 +	return js.Global().Get("Error").New(message)
 +}
 diff --git a/cmd/tsconnect/wasm/wasm_js.go b/cmd/tsconnect/wasm/wasm_js.go
-index 9b642e093..afa6d4841 100644
+index 11c897c7f..7070b2355 100644
 --- a/cmd/tsconnect/wasm/wasm_js.go
 +++ b/cmd/tsconnect/wasm/wasm_js.go
-@@ -62,7 +62,7 @@ func main() {
+@@ -63,7 +63,7 @@ func main() {
  	<-make(chan bool)
  }
  
@@ -39,7 +39,7 @@ index 9b642e093..afa6d4841 100644
  	netns.SetEnabled(false)
  
  	var store ipn.StateStore
-@@ -134,13 +134,13 @@ func newIPN(jsConfig js.Value) map[string]any {
+@@ -135,13 +135,13 @@ func newIPN(jsConfig js.Value) map[string]any {
  		EventBus:      sys.Bus.Get(),
  	})
  	if err != nil {
@@ -53,9 +53,9 @@ index 9b642e093..afa6d4841 100644
 -		log.Fatalf("netstack.Create: %v", err)
 +		return newIPNError("netstack.Create", err)
  	}
+ 	ns.SetMetricsRegistry(sys.UserMetricsRegistry())
  	sys.Set(ns)
- 	ns.ProcessLocalIPs = true
-@@ -176,10 +176,10 @@ func newIPN(jsConfig js.Value) map[string]any {
+@@ -178,10 +178,10 @@ func newIPN(jsConfig js.Value) map[string]any {
  	srv := ipnserver.New(logf, logid, sys.Bus.Get(), sys.NetMon.Get())
  	lb, err := ipnlocal.NewLocalBackend(logf, logid, sys, loginFlags)
  	if err != nil {
@@ -68,7 +68,7 @@ index 9b642e093..afa6d4841 100644
  	}
  	srv.SetLocalBackend(lb)
  
-@@ -401,7 +401,10 @@ func (i *jsIPN) run(jsCallbacks js.Value) {
+@@ -403,7 +403,10 @@ func (i *jsIPN) run(jsCallbacks js.Value) {
  		})
  		close(i.ready)
  		if err != nil {

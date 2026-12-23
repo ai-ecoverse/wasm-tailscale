@@ -1,4 +1,4 @@
-From 40c0993ea869896468a9fbd77009c0c3419da7ac Mon Sep 17 00:00:00 2001
+From b168e5662bc5f98f8930a74fdf28d8bc2000cc25 Mon Sep 17 00:00:00 2001
 From: Lars Trieloff <lars@trieloff.net>
 Date: Thu, 15 Oct 2026 10:44:49 +0200
 Subject: [PATCH] tsconnect: websocket() opens a WebSocket over the tailnet,
@@ -666,10 +666,10 @@ index 000000000..20aa9a4da
 +	}()
 +}
 diff --git a/cmd/tsconnect/wasm/wasm_js.go b/cmd/tsconnect/wasm/wasm_js.go
-index c42289f65..c1a95c965 100644
+index da75639bb..320984878 100644
 --- a/cmd/tsconnect/wasm/wasm_js.go
 +++ b/cmd/tsconnect/wasm/wasm_js.go
-@@ -253,6 +253,14 @@ func newIPN(jsConfig js.Value) any {
+@@ -255,6 +255,14 @@ func newIPN(jsConfig js.Value) any {
  			}
  			return jsIPN.dial(args[0].String(), args[1].String())
  		}),

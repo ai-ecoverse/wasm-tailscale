@@ -1,4 +1,4 @@
-From b8a4e00f33b35b9adc80acdd848ad1ff341f5db7 Mon Sep 17 00:00:00 2001
+From acdb4db661698dc9a19fc37801721ab73e6e38fb Mon Sep 17 00:00:00 2001
 From: Lars Trieloff <lars@trieloff.net>
 Date: Fri, 9 Oct 2026 21:43:14 +0200
 Subject: [PATCH] tsconnect: select a named exit node by its address, since an

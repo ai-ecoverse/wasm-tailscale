@@ -93,13 +93,14 @@ On top of upstream tsconnect's `run`, `login`, `logout`, `ssh` and `fetch(url)`:
     - later, Tailscale handles it like any failed state write: the change isn't saved, and the node keeps running.
 - **`login(authKey)`:** logs in with an auth key that arrives after start, for example one pasted by the user. The key is only an option of that one start; it's never stored. Both `login()` and `login(authKey)` are refused before `run()`, and wait for `run()`'s start to finish. Logins and `logout()` run one at a time, so a burst of them (as when a page logs in on every `NeedsLogin` while the user pastes a key) can't meet the backend between two control clients.
 - **Configuration:** `newIPN` takes `exitNode`, `ephemeral` (default `true`, as upstream) and `logUpload` (default `false`, so nothing goes to `log.tailscale.com`). An empty `controlURL` means Tailscale's default control server.
+- **Headscale 0.29.8 or newer** is needed to reach peers older than Tailscale 1.106. Since 1.106, Tailscale uses a hybrid post-quantum WireGuard handshake with every peer whose capability version supports it. Older headscale releases report this node's own version for every peer (headscale 3724), so older peers get a handshake they can't answer and connections to them time out.
 - **Shields up by default.** The browser client and the CLI without inbound mappings refuse incoming connections. `run()` applies the shields setting for this invocation, the configured control server, the hostname and accepted routes. The same prefs are applied again before every login (with or without a key), after `logout()` (which replaces the profile with Tailscale's defaults: shields down, the default control server), and whenever a prefs change drops any of them. Logins wait until `run()`'s start has returned.
 - **Subnet routes are accepted** (`RouteAll` is true, unlike upstream's tsconnect). Routes that other nodes advertise are used, and traffic to them goes to the advertising peer, not to the exit node.
 - **Build features:** the build keeps `useexitnode`, `peerapiclient` (DNS through the exit node) and `useroutes`. The peerapi server, Tailscale Serve, SSH server, Taildrop and Drive stay compiled out. The CLI uses the netstack TCP hook for explicit forwards and the Tailscale ACME feature for HTTPS.
 
 ## The package
 
-- `dist/main.wasm`: about 32 MB, 5.3 MB with brotli.
+- `dist/main.wasm`: about 33 MB, 5.3 MB with brotli.
 - `dist/wasm_exec.js`: from the same Go toolchain.
 - `dist/build-info.json`: the Tailscale tag and commit, the Go version (go1.27.3 or newer, which refuses the distrusted eMudhra intermediates of GO-2026-6809), the sha256 of every patch and file.
 - `THIRD-PARTY-NOTICES.md`: the licences of everything linked into `main.wasm` (see below).
@@ -111,7 +112,7 @@ To load it, run `wasm_exec.js` (it defines `globalThis.Go`), instantiate `main.w
 
 `THIRD-PARTY-NOTICES.md` lists every Go module linked into `main.wasm`, with its licence, copyright and NOTICE files, plus the Go standard library's licence. `build.sh` generates it from `go list -deps` with the build's tags.
 
-Versions are `<tailscale version>-<n>`, for example `1.104.7-1`; `n` counts releases of the same tag.
+Versions are `<tailscale version>-<n>`, for example `1.106.7-1`; `n` counts releases of the same tag.
 
 ## Build
 
@@ -137,7 +138,7 @@ scripts/local-tailnet.sh # a tailnet of its own: join, dial a peer, half-close, 
 node test/logout-check.mjs # interactive: join, logout, login again; prints sign-in links to /tmp/logout-check.out
 ```
 
-`scripts/local-tailnet.sh` downloads pinned, sha256-checked headscale 0.29.4 and Tailscale 1.104.7 (Linux x86_64) into a temporary directory, or uses `HEADSCALE`, `TAILSCALED` and `TAILSCALE` when all three are set, and runs the local tailnet, CLI, forwarding and control tests.
+`scripts/local-tailnet.sh` downloads pinned, sha256-checked headscale 0.29.9 and Tailscale 1.104.7 (Linux x86_64) into a temporary directory, or uses `HEADSCALE`, `TAILSCALED` and `TAILSCALE` when all three are set, and runs the local tailnet, CLI, forwarding and control tests.
 
 The build uses Tailscale's pinned Go toolchain (`./tool/go`), `-trimpath`, `-buildvcs=false` and an empty build ID, so the same tag, patches and version give the same `main.wasm` on any machine. The version is baked in, so a build outside a release says `0.0.0-dev`.
 

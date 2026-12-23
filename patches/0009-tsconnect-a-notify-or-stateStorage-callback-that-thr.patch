@@ -1,4 +1,4 @@
-From 0c6b3d525af7cd3f5c7454d216e6eab4daf1b308 Mon Sep 17 00:00:00 2001
+From db4ae7886b22a00b50b4ac413522838514497901 Mon Sep 17 00:00:00 2001
 From: Lars Trieloff <lars@trieloff.net>
 Date: Fri, 9 Oct 2026 19:18:24 +0200
 Subject: [PATCH] tsconnect: a notify or stateStorage callback that throws no
@@ -60,10 +60,10 @@ index 076e9f1dd..0c37045f4 100644
  		return nil
  	})
 diff --git a/cmd/tsconnect/wasm/wasm_js.go b/cmd/tsconnect/wasm/wasm_js.go
-index ab0c0b1c0..9b642e093 100644
+index c867fac0f..11c897c7f 100644
 --- a/cmd/tsconnect/wasm/wasm_js.go
 +++ b/cmd/tsconnect/wasm/wasm_js.go
-@@ -670,7 +670,10 @@ type jsStateStore struct {
+@@ -663,7 +663,10 @@ type jsStateStore struct {
  }
  
  func (s *jsStateStore) ReadState(id ipn.StateKey) ([]byte, error) {
@@ -75,7 +75,7 @@ index ab0c0b1c0..9b642e093 100644
  	if jsValue.String() == "" {
  		return nil, ipn.ErrStateNotExist
  	}
-@@ -678,8 +681,8 @@ func (s *jsStateStore) ReadState(id ipn.StateKey) ([]byte, error) {
+@@ -671,8 +674,8 @@ func (s *jsStateStore) ReadState(id ipn.StateKey) ([]byte, error) {
  }
  
  func (s *jsStateStore) WriteState(id ipn.StateKey, bs []byte) error {

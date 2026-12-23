@@ -1,4 +1,4 @@
-From ca7788a012bca6f29fe57fbd947513f6c7b44c54 Mon Sep 17 00:00:00 2001
+From adfbe60cf85ed068e72a5b25934f0d9386f72f94 Mon Sep 17 00:00:00 2001
 From: Lars Trieloff <lars@trieloff.net>
 Date: Thu, 15 Oct 2026 10:17:12 +0200
 Subject: [PATCH] tempfork/coder/websocket: coder/websocket v1.8.15's Go
