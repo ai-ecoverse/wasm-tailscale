@@ -1,4 +1,4 @@
-From dce5a79063340911034311772bf3d75617f20fe8 Mon Sep 17 00:00:00 2001
+From 285910278ca4451f2597ab5c5ab01b1f1cb228b6 Mon Sep 17 00:00:00 2001
 From: Lars Trieloff <lars@trieloff.net>
 Date: Fri, 9 Oct 2026 21:06:24 +0200
 Subject: [PATCH] tsconnect: logins and logout run one at a time, so no login
@@ -32,10 +32,10 @@ index 84be4356d..491c7f6db 100644
  // second failure through notifyPanicRecover and answers whether the backend
  // is started now.
 diff --git a/cmd/tsconnect/wasm/wasm_js.go b/cmd/tsconnect/wasm/wasm_js.go
-index adc6faba7..c42289f65 100644
+index 9118894a2..da75639bb 100644
 --- a/cmd/tsconnect/wasm/wasm_js.go
 +++ b/cmd/tsconnect/wasm/wasm_js.go
-@@ -294,6 +294,11 @@ type jsIPN struct {
+@@ -296,6 +296,11 @@ type jsIPN struct {
  	runPrefs    *ipn.Prefs
  	startFailed atomic.Bool
  	callbacks   js.Value
@@ -47,7 +47,7 @@ index adc6faba7..c42289f65 100644
  }
  
  var jsIPNState = map[ipn.State]string{
-@@ -436,6 +441,8 @@ func (i *jsIPN) login() {
+@@ -438,6 +443,8 @@ func (i *jsIPN) login() {
  	}
  	go func() {
  		<-i.ready
@@ -56,7 +56,7 @@ index adc6faba7..c42289f65 100644
  		if !i.restartIfFailed() || !i.enforcePrefs("login") {
  			return
  		}
-@@ -445,6 +452,8 @@ func (i *jsIPN) login() {
+@@ -447,6 +454,8 @@ func (i *jsIPN) login() {
  
  func (i *jsIPN) logout() {
  	go func() {

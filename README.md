@@ -99,7 +99,7 @@ On top of upstream tsconnect's `run`, `login`, `logout`, `ssh` and `fetch(url)`:
 
 ## The package
 
-- `dist/main.wasm`: about 32 MB, 5.3 MB with brotli.
+- `dist/main.wasm`: about 33 MB, 5.3 MB with brotli.
 - `dist/wasm_exec.js`: from the same Go toolchain.
 - `dist/build-info.json`: the Tailscale tag and commit, the Go version (go1.27.3 or newer, which refuses the distrusted eMudhra intermediates of GO-2026-6809), the sha256 of every patch and file.
 - `THIRD-PARTY-NOTICES.md`: the licences of everything linked into `main.wasm` (see below).
@@ -111,7 +111,7 @@ To load it, run `wasm_exec.js` (it defines `globalThis.Go`), instantiate `main.w
 
 `THIRD-PARTY-NOTICES.md` lists every Go module linked into `main.wasm`, with its licence, copyright and NOTICE files, plus the Go standard library's licence. `build.sh` generates it from `go list -deps` with the build's tags.
 
-Versions are `<tailscale version>-<n>`, for example `1.104.7-1`; `n` counts releases of the same tag.
+Versions are `<tailscale version>-<n>`, for example `1.106.7-1`; `n` counts releases of the same tag.
 
 ## Build
 

@@ -1,4 +1,4 @@
-From feb9f53dec8f1051b09c83c6acaee286678c6d3c Mon Sep 17 00:00:00 2001
+From c1a409e8d88cd9b43e3ef57c91e435f537d5c4d1 Mon Sep 17 00:00:00 2001
 From: Lars Trieloff <lars@trieloff.net>
 Date: Fri, 9 Oct 2026 16:22:09 +0200
 Subject: [PATCH] tsconnect: give up dialing after 30 s

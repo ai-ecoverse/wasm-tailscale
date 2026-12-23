@@ -1,4 +1,4 @@
-From f87a0a367b613e4a66d70a3a52e90321ff80cba1 Mon Sep 17 00:00:00 2001
+From c60111578873c6cb1f69ea95e507b7e37b044fb7 Mon Sep 17 00:00:00 2001
 From: Lars Trieloff <lars@trieloff.net>
 Date: Fri, 9 Oct 2026 14:42:11 +0200
 Subject: [PATCH] tsconnect: shields up by default, login with an auth key
@@ -52,10 +52,10 @@ index 0740d8f96..51ec78bf8 100644
 +	}()
 +}
 diff --git a/cmd/tsconnect/wasm/wasm_js.go b/cmd/tsconnect/wasm/wasm_js.go
-index 1b02f0322..42829fdb8 100644
+index d501a36ed..0926eb978 100644
 --- a/cmd/tsconnect/wasm/wasm_js.go
 +++ b/cmd/tsconnect/wasm/wasm_js.go
-@@ -200,8 +200,8 @@ func newIPN(jsConfig js.Value) map[string]any {
+@@ -202,8 +202,8 @@ func newIPN(jsConfig js.Value) map[string]any {
  			return nil
  		}),
  		"login": js.FuncOf(func(this js.Value, args []js.Value) any {
@@ -66,7 +66,7 @@ index 1b02f0322..42829fdb8 100644
  				return nil
  			}
  			jsIPN.login()
-@@ -363,6 +363,7 @@ func (i *jsIPN) run(jsCallbacks js.Value) {
+@@ -365,6 +365,7 @@ func (i *jsIPN) run(jsCallbacks js.Value) {
  		prefs := &ipn.Prefs{
  			ControlURL:  i.controlURL,
  			RouteAll:    true,

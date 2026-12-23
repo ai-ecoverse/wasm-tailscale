@@ -1,4 +1,4 @@
-From 22920273e26f9cf58e1eba2736ce639b2b6a564a Mon Sep 17 00:00:00 2001
+From ed8fdd06590dde3bc394a2b7907700230092e3a5 Mon Sep 17 00:00:00 2001
 From: Lars Trieloff <lars@trieloff.net>
 Date: Fri, 9 Oct 2026 18:44:53 +0200
 Subject: [PATCH] tsconnect: deliver notify callbacks on their own JS task, so
@@ -55,10 +55,10 @@ index 970291093..076e9f1dd 100644
 +	js.Global().Call("setTimeout", f, 0)
 +}
 diff --git a/cmd/tsconnect/wasm/wasm_js.go b/cmd/tsconnect/wasm/wasm_js.go
-index 1003b4cb7..3b9f3c7f9 100644
+index 68190605d..8f45801ed 100644
 --- a/cmd/tsconnect/wasm/wasm_js.go
 +++ b/cmd/tsconnect/wasm/wasm_js.go
-@@ -256,6 +256,10 @@ func newIPN(jsConfig js.Value) map[string]any {
+@@ -258,6 +258,10 @@ func newIPN(jsConfig js.Value) map[string]any {
  			return jsIPN.setExitNode(expr)
  		}),
  		"status": js.FuncOf(func(this js.Value, args []js.Value) any {
@@ -69,7 +69,7 @@ index 1003b4cb7..3b9f3c7f9 100644
  			return jsIPN.status()
  		}),
  	}
-@@ -300,7 +304,7 @@ type jsIPN struct {
+@@ -302,7 +306,7 @@ type jsIPN struct {
  func (i *jsIPN) run(jsCallbacks js.Value) {
  	i.started.Store(true)
  	notifyState := func(state ipn.State) {
@@ -78,7 +78,7 @@ index 1003b4cb7..3b9f3c7f9 100644
  	}
  	notifyState(ipn.NoState)
  
-@@ -312,7 +316,7 @@ func (i *jsIPN) run(jsCallbacks js.Value) {
+@@ -314,7 +318,7 @@ func (i *jsIPN) run(jsCallbacks js.Value) {
  		defer func() {
  			if r := recover(); r != nil {
  				fmt.Println("Panic recovered:", r)
@@ -87,7 +87,7 @@ index 1003b4cb7..3b9f3c7f9 100644
  			}
  		}()
  		log.Printf("NOTIFY: %+v", n)
-@@ -362,14 +366,14 @@ func (i *jsIPN) run(jsCallbacks js.Value) {
+@@ -364,14 +368,14 @@ func (i *jsIPN) run(jsCallbacks js.Value) {
  					LockedOut: nm.TKAEnabled && nm.SelfNode.KeySignature().Len() == 0,
  				}
  				if jsonNetMap, err := json.Marshal(jsNetMap); err == nil {
@@ -104,7 +104,7 @@ index 1003b4cb7..3b9f3c7f9 100644
  		}
  	})
  
-@@ -422,10 +426,10 @@ func (i *jsIPN) login() {
+@@ -424,10 +428,10 @@ func (i *jsIPN) login() {
  }
  
  func (i *jsIPN) logout() {
@@ -118,7 +118,7 @@ index 1003b4cb7..3b9f3c7f9 100644
  		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
  		defer cancel()
  		i.lb.Logout(ctx, ipnauth.Self)
-@@ -661,7 +665,7 @@ type jsStateStore struct {
+@@ -654,7 +658,7 @@ type jsStateStore struct {
  }
  
  func (s *jsStateStore) ReadState(id ipn.StateKey) ([]byte, error) {
@@ -127,7 +127,7 @@ index 1003b4cb7..3b9f3c7f9 100644
  	if jsValue.String() == "" {
  		return nil, ipn.ErrStateNotExist
  	}
-@@ -669,7 +673,7 @@ func (s *jsStateStore) ReadState(id ipn.StateKey) ([]byte, error) {
+@@ -662,7 +666,7 @@ func (s *jsStateStore) ReadState(id ipn.StateKey) ([]byte, error) {
  }
  
  func (s *jsStateStore) WriteState(id ipn.StateKey, bs []byte) error {

@@ -1,4 +1,4 @@
-From d3f288dc6722858ae49e84ca1918f0127b790386 Mon Sep 17 00:00:00 2001
+From d2030345210ce10a6a414da0d2a99bc3348424d5 Mon Sep 17 00:00:00 2001
 From: Lars Trieloff <lars@trieloff.net>
 Date: Fri, 9 Oct 2026 18:21:31 +0200
 Subject: [PATCH] tsconnect: keep SLICC's prefs (shields up, control URL,
@@ -82,10 +82,10 @@ index addc8e021..970291093 100644
 +	return true
 +}
 diff --git a/cmd/tsconnect/wasm/wasm_js.go b/cmd/tsconnect/wasm/wasm_js.go
-index 137928d70..1003b4cb7 100644
+index 45e360e53..68190605d 100644
 --- a/cmd/tsconnect/wasm/wasm_js.go
 +++ b/cmd/tsconnect/wasm/wasm_js.go
-@@ -186,6 +186,7 @@ func newIPN(jsConfig js.Value) map[string]any {
+@@ -188,6 +188,7 @@ func newIPN(jsConfig js.Value) map[string]any {
  		authKey:    authKey,
  		hostname:   hostname,
  		exitNode:   exitNode,
@@ -93,7 +93,7 @@ index 137928d70..1003b4cb7 100644
  	}
  
  	return map[string]any{
-@@ -273,8 +274,10 @@ type jsIPN struct {
+@@ -275,8 +276,10 @@ type jsIPN struct {
  	clients   map[[2]bool]*http.Client
  
  	// started is set by run, whose Start applies SLICC's prefs (shields up);
@@ -105,7 +105,7 @@ index 137928d70..1003b4cb7 100644
  }
  
  var jsIPNState = map[ipn.State]string{
-@@ -313,6 +316,9 @@ func (i *jsIPN) run(jsCallbacks js.Value) {
+@@ -315,6 +318,9 @@ func (i *jsIPN) run(jsCallbacks js.Value) {
  			}
  		}()
  		log.Printf("NOTIFY: %+v", n)
@@ -115,7 +115,7 @@ index 137928d70..1003b4cb7 100644
  		if n.State != nil {
  			notifyState(*n.State)
  		}
-@@ -384,6 +390,7 @@ func (i *jsIPN) run(jsCallbacks js.Value) {
+@@ -386,6 +392,7 @@ func (i *jsIPN) run(jsCallbacks js.Value) {
  			UpdatePrefs: prefs,
  			AuthKey:     i.authKey,
  		})
@@ -123,7 +123,7 @@ index 137928d70..1003b4cb7 100644
  		if err != nil {
  			log.Printf("Start error: %v", err)
  		}
-@@ -405,7 +412,13 @@ func (i *jsIPN) login() {
+@@ -407,7 +414,13 @@ func (i *jsIPN) login() {
  		log.Printf("login: refused before run")
  		return
  	}
@@ -138,7 +138,7 @@ index 137928d70..1003b4cb7 100644
  }
  
  func (i *jsIPN) logout() {
-@@ -416,6 +429,9 @@ func (i *jsIPN) logout() {
+@@ -418,6 +431,9 @@ func (i *jsIPN) logout() {
  		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
  		defer cancel()
  		i.lb.Logout(ctx, ipnauth.Self)
