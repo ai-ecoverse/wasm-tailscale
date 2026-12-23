@@ -80,8 +80,11 @@ export async function verifyRelease(_, { logger }) {
   logger.log(`${NAME}@${version} is the next build of ${upstream().tag}`);
 }
 
-export function generateNotes() {
-  return `npm: [\`${NAME}@${version}\`](https://www.npmjs.com/package/${NAME}/v/${version})`;
+export function generateNotes(_, __, { tag = upstream().tag } = {}) {
+  const npm = `npm: [\`${NAME}@${version}\`](https://www.npmjs.com/package/${NAME}/v/${version})`;
+  const [major, minor] = tag.replace(/^v/, '').split('.').map(Number);
+  if (major < 1 || (major === 1 && minor < 106)) return npm;
+  return `${npm}\nHeadscale 0.29.8 or newer is needed to reach peers older than Tailscale 1.106.`;
 }
 
 export function prepare(_, { logger }) {

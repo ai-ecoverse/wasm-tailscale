@@ -5,7 +5,19 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { check, NAME, nextVersion, tarballName } from '../scripts/release.mjs';
+import { check, generateNotes, NAME, nextVersion, tarballName } from '../scripts/release.mjs';
+
+const notes = (tag) => generateNotes({}, {}, { tag }).split('\n');
+const requirement = 'Headscale 0.29.8 or newer is needed to reach peers older than Tailscale 1.106.';
+for (const tag of ['v1.104.7', 'v1.105.9']) {
+  assert.equal(notes(tag).length, 1, `${tag} notes are only the npm link`);
+  assert.match(notes(tag)[0], /^npm: /);
+}
+for (const tag of ['v1.106.0', 'v1.106.7', 'v1.108.0', 'v2.0.0']) {
+  assert.equal(notes(tag).length, 2, `${tag} notes have two lines`);
+  assert.match(notes(tag)[0], /^npm: /);
+  assert.equal(notes(tag)[1], requirement, `${tag} notes carry the headscale requirement`);
+}
 
 const answers = new Map();
 const server = createServer((req, res) => {
@@ -76,7 +88,7 @@ try {
   assert.throws(() => check({ ...stale, version: '1.104.1-13', tailscale }), /build-info\.json says 1\.104\.1-12/);
   const bare = pack('bare', { extra: (pkg) => rmSync(join(pkg, 'LICENSE')) });
   assert.throws(() => check({ ...bare, version: '1.104.1-13', tailscale }), /no LICENSE/);
-  console.log('release: PASS the next build number and the tarball check');
+  console.log('release: PASS the notes, the next build number and the tarball check');
 } finally {
   rmSync(work, { recursive: true, force: true });
 }
