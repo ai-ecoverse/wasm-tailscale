@@ -1,5 +1,7 @@
 # wasm-tailscale
 
+![A long fox tail lies on a red kitchen scale](https://raw.githubusercontent.com/ai-ecoverse/wasm-tailscale/main/docs/hero.webp)
+
 [Tailscale](https://github.com/tailscale/tailscale)'s browser client, tsconnect (Go compiled to `js/wasm`), with the APIs [SLICC](https://github.com/ai-ecoverse/slicc-bios) needs to use a tailnet as a network transport. It's published as [`@ai-ecoverse/wasm-tailscale`](https://www.npmjs.com/package/@ai-ecoverse/wasm-tailscale).
 
 This repo holds no Tailscale source. It pins a Tailscale tag in [`upstream.json`](upstream.json) and keeps SLICC's changes as a readable patch series in [`patches/`](patches/). [`build.sh`](build.sh) clones the tag, checks the commit, applies the patches and builds `package/dist/`.
