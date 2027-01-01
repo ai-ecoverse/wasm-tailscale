@@ -1,7 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["github>ai-ecoverse/slicc-shared-web"],
-  "automerge": false,
   "customManagers": [
     {
       "customType": "regex",
@@ -17,8 +16,7 @@
   "packageRules": [
     {
       "matchDepNames": ["tailscale/tailscale"],
-      "automerge": false,
-      "platformAutomerge": false
+      "semanticCommitType": "fix"
     }
   ]
 }
